@@ -2,7 +2,7 @@
 # .superpowers/sdd/2026-12-02-emporio-mestre-entrega-4c2-encontro-de-contas/contexto.md) pela tela, como Dono:
 #
 #   A. Cliente que tambem e fornecedor (/emporio/financeiro/encontro-de-contas)
-#     A0. o menu do Dinheiro traz "Encontro de contas"; com DUAS empresas a tela pede a escolha da empresa
+#     A0. o menu do Financeiro traz "Encontro de contas"; com DUAS empresas a tela pede a escolha da empresa
 #     A1. o par aparece (CPF com pontos no cliente, sem pontos no fornecedor): a receber R$ 210,00, a pagar R$ 150,00
 #         (o frete ainda NAO tem transportadora)
 #     A2. A pagar: "Informar transportadora" no frete; o a pagar do par sobe para R$ 170,00
@@ -183,7 +183,7 @@ entrar("dono")
 passo("A0. Menu e escolha da empresa")
 ir("/emporio")
 abrir_subgrupos()
-confere("o menu do Dinheiro tem 'Encontro de contas'", ENC in menu(), [m for m in menu() if "financeiro" in (m or "")])
+confere("o menu do Financeiro tem 'Encontro de contas'", ENC in menu(), [m for m in menu() if "financeiro" in (m or "")])
 ir(ENC)
 esperar(lambda: titulo_da_tela() == "Encontro de contas", 90)
 confere("a tela abre com o titulo padrao 'Encontro de contas'", titulo_da_tela() == "Encontro de contas", titulo_da_tela())

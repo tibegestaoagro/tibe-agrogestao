@@ -109,9 +109,18 @@ export function RelatorioTurnoA4({ d }: { d: RelatorioTurno }) {
         <div className="rot">Sangrias</div>
         {d.sangrias.length === 0 && <div className="vazio">Nenhuma sangria.</div>}
         {d.sangrias.map((s, k) => (
-          <Par key={k} r={`${DATA_HORA.format(new Date(s.em))} (${s.confirmada ? "confirmada pelo gerente" : "a confirmar"})`} v={reaisBr(s.valor)} />
+          <Par key={k} r={`${DATA_HORA.format(new Date(s.em))} (${s.na_hora ? "entrou na hora" : s.confirmada ? "confirmada pelo gerente" : "a confirmar"})`} v={reaisBr(s.valor)} />
         ))}
       </section>
+
+      {d.sangrias_desfeitas.length > 0 && (
+        <section className="bloco">
+          <div className="rot">Sangrias desfeitas (fora da soma)</div>
+          {d.sangrias_desfeitas.map((s, k) => (
+            <Par key={k} r={DATA_HORA.format(new Date(s.em))} v={reaisBr(s.valor)} />
+          ))}
+        </section>
+      )}
 
       {d.gavetas_enviadas.length > 0 && (
         <section className="bloco">

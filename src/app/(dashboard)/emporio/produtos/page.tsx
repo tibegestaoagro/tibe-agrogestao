@@ -169,6 +169,9 @@ export default async function ProdutosEmporioPage({
               {podeEscrever && (
                 <>
                   <Button asChild variant="outline">
+                    <Link href="/emporio/produtos/categorias">Categorias</Link>
+                  </Button>
+                  <Button asChild variant="outline">
                     <Link href="/emporio/produtos/etiquetas">Etiquetas</Link>
                   </Button>
                   <ProdutoDaFazendaForm

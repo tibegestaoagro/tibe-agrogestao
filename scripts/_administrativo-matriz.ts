@@ -68,6 +68,7 @@ export const ROTAS_GET_DO_ADMINISTRATIVO: Record<string, "libera" | "recusa"> = 
   "payables": "libera",
   "payables/summary": "libera",
   "payment-methods": "recusa", // taxas do cartão e conta bancária de cada forma (Q613)
+  "product-categories": "libera", // cadastro de categoria: a porta tem a entrada fiscal (Q700)
   "production": "libera",
   "products": "libera",
   "products/[id]": "libera",

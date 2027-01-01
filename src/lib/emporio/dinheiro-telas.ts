@@ -42,12 +42,23 @@ export function abaDoCaixa(aba: string | undefined, visiveis: readonly AbaDoCaix
   if (pedida) return pedida;
   return cuidaDoDinheiro && visiveis.includes("contas") ? "contas" : "gavetas";
 }
-export function enderecoDoCaixa(aba: AbaDoCaixa, extras: Record<string, string | undefined> = {}): string {
+/** `loja` é o valor da URL ("todas" inclusive) e é preservado nos links (Q697). */
+export function enderecoDoCaixa(aba: AbaDoCaixa, extras: Record<string, string | undefined> = {}, loja?: string): string {
   const q = new URLSearchParams({ aba });
   for (const [k, v] of Object.entries(extras)) {
     if (v !== undefined && v !== "") q.set(k, v);
   }
+  if (loja) q.set("loja", loja);
   return `/emporio/caixa?${q.toString()}`;
+}
+
+/** Q697: a loja em que o Caixa abre; "" é todas. `visiveis` vem sem arquivadas e cortado pela empresa. */
+export function lojaDoCaixa(daUrl: string | undefined, visiveis: { id: string }[], principal: string | null): string {
+  if (daUrl === "todas") return "";
+  const vale = (id: string) => visiveis.some((l) => l.id === id);
+  if (daUrl && vale(daUrl)) return daUrl;
+  if (visiveis.length === 1) return visiveis[0].id;
+  return principal && vale(principal) ? principal : "";
 }
 
 export type AbaDoEstoque = "repor" | "tudo";

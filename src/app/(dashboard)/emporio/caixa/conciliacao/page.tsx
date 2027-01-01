@@ -4,6 +4,7 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { hojeEmBrasilia, dataBr } from "@/lib/emporio/datas";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import { emOrdem } from "@/lib/emporio/periodo";
 import { listarContasAction } from "@/lib/actions/emporio-caixa";
 import {
@@ -36,7 +37,7 @@ const SITUACOES = [
 export default async function ConciliacaoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ conta?: string; de?: string; ate?: string; situacao?: string }>;
+  searchParams: Promise<{ conta?: string; de?: string; ate?: string; situacao?: string; loja?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const q = await searchParams;
@@ -48,7 +49,8 @@ export default async function ConciliacaoPage({
   const contasRes = await listarContasAction(db, user, { incluir_arquivadas: false });
   const contas = contasRes.ok ? contasRes.data : [];
   const conta = contas.find((c) => c.id === q.conta);
-  const caminhoDaTela = [{ rotulo: "Caixa", href: "/emporio/caixa" }];
+  // Q697: a trilha volta na loja em que a pessoa estava.
+  const caminhoDaTela = [{ rotulo: "Caixa", href: q.loja ? enderecoDoCaixa("contas", {}, q.loja) : "/emporio/caixa" }];
 
   if (!conta) {
     return (
@@ -65,7 +67,7 @@ export default async function ConciliacaoPage({
             {contas.map((c) => (
               <li key={c.id}>
                 <Button asChild variant="outline">
-                  <Link href={`${CAMINHO}?conta=${c.id}`}>{c.name}</Link>
+                  <Link href={`${CAMINHO}?conta=${c.id}${q.loja ? `&loja=${encodeURIComponent(q.loja)}` : ""}`}>{c.name}</Link>
                 </Button>
               </li>
             ))}
@@ -104,7 +106,7 @@ export default async function ConciliacaoPage({
         caminho={CAMINHO}
         de={de}
         ate={ate}
-        extras={{ conta: conta.id, situacao: situacao === "aberta" ? undefined : situacao }}
+        extras={{ conta: conta.id, situacao: situacao === "aberta" ? undefined : situacao, loja: q.loja }}
         rotuloVazio="Sem período"
       />
 
@@ -113,7 +115,7 @@ export default async function ConciliacaoPage({
           {SITUACOES.map((s) => (
             <Button key={s.valor} asChild variant={situacao === s.valor ? "default" : "outline"} size="sm">
               <Link
-                href={enderecoComPeriodo(CAMINHO, { conta: conta.id, situacao: s.valor === "aberta" ? undefined : s.valor }, de, ate)}
+                href={enderecoComPeriodo(CAMINHO, { conta: conta.id, situacao: s.valor === "aberta" ? undefined : s.valor, loja: q.loja }, de, ate)}
                 aria-current={situacao === s.valor ? "true" : undefined}
               >
                 {s.rotulo}

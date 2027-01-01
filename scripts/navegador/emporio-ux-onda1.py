@@ -22,7 +22,7 @@ TELAS = [
     "/emporio/equipe", "/emporio/estabelecimentos", "/emporio/historico",
     "/emporio/configuracoes",
 ]
-SUBGRUPOS = ["Vendas", "Estoque", "Compras", "Dinheiro", "Ajustes"]  # onda 5: Estatisticas virou um item so, sem subgrupo
+SUBGRUPOS = ["Vendas", "Estoque", "Compras", "Financeiro", "Ajustes"]  # onda 5: Estatisticas virou um item so, sem subgrupo
 
 
 def caminho():
@@ -86,7 +86,7 @@ js("localStorage.removeItem('tibe:menu:subgrupos')")
 passo("1. Dono: os cinco subgrupos, o item Estatísticas e o que fica aberto")
 ir("/emporio")
 botoes = botoes_do_menu()
-confere("o menu tem os subgrupos Vendas, Estoque, Compras, Dinheiro e Ajustes", all(s in botoes for s in SUBGRUPOS), botoes)
+confere("o menu tem os subgrupos Vendas, Estoque, Compras, Financeiro e Ajustes", all(s in botoes for s in SUBGRUPOS), botoes)
 confere("Estatísticas é um item só do menu, não um subgrupo", "Estatísticas" in rotulos_dos_links() and "Estatísticas" not in botoes, [rotulos_dos_links(), botoes])
 confere("o menu tem Início e Vender soltos", "Início" in rotulos_dos_links() and "Vender" in rotulos_dos_links(), rotulos_dos_links())
 ir("/emporio/vendas")
@@ -141,7 +141,7 @@ passo("4. A pagar: caminho e título")
 ir("/emporio/financeiro/pagar")
 caminho_txt = js("(() => { const n = document.querySelector('main nav[aria-label=\"Caminho\"]'); return n ? n.innerText.replace(/\\u00a0/g, ' ').trim() : ''; })()") or ""
 h1 = js("(document.querySelector('main h1') || { innerText: '' }).innerText") or ""
-confere("o caminho mostra 'Dinheiro'", caminho_txt.startswith("Dinheiro"), caminho_txt)
+confere("o caminho mostra 'Financeiro'", caminho_txt.startswith("Financeiro"), caminho_txt)
 confere("o título é 'A pagar'", h1.strip() == "A pagar", h1)
 link_dinheiro = js("(() => { const a = document.querySelector('main nav[aria-label=\"Caminho\"] a'); return a ? a.getAttribute('href') : ''; })()")
 confere("o caminho é clicável e leva a /emporio/financeiro", link_dinheiro == "/emporio/financeiro", link_dinheiro)
@@ -197,7 +197,7 @@ if lugar:
     confere("o extrato não diz carimbo em lugar nenhum (lote e filtro inclusive)", "carimb" not in txt.lower(), [l for l in txt.splitlines() if "carimb" in l.lower()][:5])
 ir("/emporio/financeiro")
 txt = texto_da_tela()
-confere("o Hoje do Dinheiro não diz carimbo", "carimb" not in txt.lower())
+confere("o Hoje do Financeiro não diz carimbo", "carimb" not in txt.lower())
 ir("/emporio/financeiro/caixa")
 txt = texto_da_tela()
 confere("a Posição de caixa não diz carimbo", "carimb" not in txt.lower())
@@ -237,9 +237,9 @@ for alvo in ("/emporio/fornecedores", "/emporio/franqueados", ficha_fornecedor, 
         destino = ir(alvo)
         confere(f"o caixa em {alvo} termina em /emporio/vender", destino == "/emporio/vender" and not eh_404(), destino)
 
-passo("9. Gestor: tela do Dinheiro volta ao Início, sem 404")
+passo("9. Gestor: tela do Financeiro volta ao Início, sem 404")
 entrar("gestor")
-destino = ir("/emporio/financeiro/receber")  # onda 4: o gestor da loja abre A pagar (paginas.ts); o A receber segue só do Dinheiro
+destino = ir("/emporio/financeiro/receber")  # onda 4: o gestor da loja abre A pagar (paginas.ts); o A receber segue só do Financeiro
 confere("termina em /emporio", destino == "/emporio", destino)
 confere("sem 'could not be found'", not eh_404())
 destino = ir("/emporio/historico")

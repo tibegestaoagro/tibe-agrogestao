@@ -922,6 +922,7 @@ export function ReceberFiadoForm({
         >
           {({ id, ...aria }) => (
             <CaixaDaOperacao
+              lojaId={loja}
               id={id}
               aria={aria}
               abertos={abertos}

@@ -195,6 +195,7 @@ export function ReceberOutroForm({
         <Field label="Caixa que recebe" required={abertos.length > 1} id={err.idDe("cash_register_id")} error={err.erros.cash_register_id}>
           {({ id, ...aria }) => (
             <CaixaDaOperacao
+              lojaId={lojaId}
               id={id}
               aria={aria}
               abertos={abertos}

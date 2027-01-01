@@ -54,7 +54,7 @@ export default async function FinanceiroAprovacoesPage({
     <div className="space-y-6">
       <CabecalhoDaTela
         titulo="Aprovações"
-        caminho={[{ rotulo: "Dinheiro", href: "/emporio/financeiro" }]}
+        caminho={[{ rotulo: "Financeiro", href: "/emporio/financeiro" }]}
         ajuda="Pagamentos acima do teto da conta."
       >
         Aprovar paga naquele momento; recusar exige um motivo.

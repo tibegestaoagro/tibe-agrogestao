@@ -121,7 +121,7 @@ export function cargaParaRefazer(
   };
 }
 
-/** O cliente do orçamento como escolhido: o orçamento só traz nome, telefone e documento; o resto fica nulo. */
+/** O cliente do orçamento como escolhido: o que o orçamento não traz do cadastro fica nulo. */
 function clienteDoOrcamento(c: OrcamentoView["customer"], consumidorFinal: { id: string }): ClienteEscolhido {
   const fixo = c.id === consumidorFinal.id;
   return {
@@ -130,6 +130,7 @@ function clienteDoOrcamento(c: OrcamentoView["customer"], consumidorFinal: { id:
     document: c.document,
     fixed: fixo,
     incomplete: c.incomplete,
+    archived: c.archived,
     system_key: fixo ? CONSUMIDOR_FINAL.system_key : null,
   };
 }
@@ -165,6 +166,7 @@ type CampoDoOrcamento = "number" | "quote_id";
 export function OrcamentoNaVenda({
   loja,
   orcamento,
+  cliente,
   produtos,
   erros,
   idDe,
@@ -176,6 +178,8 @@ export function OrcamentoNaVenda({
 }: {
   loja: string;
   orcamento: OrcamentoView | null;
+  /** O cliente atual da venda: sendo o do orçamento, o nome dele vale sobre a cópia (Q701). */
+  cliente: ClienteEscolhido | null;
   produtos: ProdutoVenda[];
   erros: Partial<Record<CampoDoOrcamento, string>>;
   idDe: (campo: CampoDoOrcamento) => string;
@@ -284,7 +288,7 @@ export function OrcamentoNaVenda({
             <div>
               <p className="font-semibold">Faturando o orçamento nº {orcamento.numero}</p>
               <p>
-                Cliente {orcamento.customer.name}
+                Cliente {cliente?.id === orcamento.customer.id ? cliente.name : orcamento.customer.name}
                 {orcamento.seller_name ? `, vendedor ${orcamento.seller_name}` : ""}. Válido até{" "}
                 {dataBr(orcamento.valid_until)}.
               </p>

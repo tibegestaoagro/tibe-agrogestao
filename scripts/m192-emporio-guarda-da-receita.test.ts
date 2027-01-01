@@ -162,7 +162,8 @@ async function main() {
     const vFiado = await Vd.venderAction(db, dono, {
       operation_key: chave("venda"), establishment_id: loja, cash_register_id: turno.cash_register_id, customer_id: cli.id,
       items: [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 2 }],
-      payments: [{ kind: "fiado", amount: 20 }],
+      // Vencimento explícito: pelo prazo de 30 dias, a venda do dia 1 venceria no próprio mês.
+      payments: [{ kind: "fiado", amount: 20, due_date: diaUtc(`${mesSeguinte}-15`) }],
     } as Dado);
     if (!vFiado.ok) throw new Error(`venda de preparo: ${j(vFiado)}`);
 

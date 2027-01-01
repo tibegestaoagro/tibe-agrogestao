@@ -43,7 +43,7 @@ function Grupo({ titulo, relatorios }: { titulo: string; relatorios: Relatorio[]
 
 /**
  * A aba Relatórios para imprimir: os oito relatórios, cada um com a folha (nova aba) e a planilha.
- * Vendas e Resultado valem para quem chega à tela; Dinheiro só para quem vê o dinheiro.
+ * Vendas e Resultado valem para quem chega à tela; Financeiro só para quem vê o dinheiro.
  * Sem `loja`, vale "todas as minhas lojas": as rotas e as folhas já aplicam o alcance.
  */
 export async function EstatisticasImprimir({
@@ -139,7 +139,7 @@ export async function EstatisticasImprimir({
   return (
     <div className="space-y-6">
       <Grupo titulo="Vendas" relatorios={vendas} />
-      {podeDinheiro ? <Grupo titulo="Dinheiro" relatorios={dinheiro} /> : null}
+      {podeDinheiro ? <Grupo titulo="Financeiro" relatorios={dinheiro} /> : null}
       <Grupo titulo="Resultado" relatorios={resultado} />
     </div>
   );

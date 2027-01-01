@@ -104,7 +104,8 @@ async function main() {
     };
     const pagar = async (id: string, valor?: number) => {
       const r = (await Dp.pagarDespesasAction(A.db, A.ator, {
-        entry_ids: [id], paid_at: hoje, from: { bank_account_id: A.conta }, ...(valor ? { valores: [{ entry_id: id, amount: valor }] } : {}),
+        // Sem `paid_at`, como a tela manda "hoje": a meia-noite UTC ainda é a véspera em Brasília.
+        entry_ids: [id], from: { bank_account_id: A.conta }, ...(valor ? { valores: [{ entry_id: id, amount: valor }] } : {}),
       })) as Dado;
       if (!r.ok) throw new Error(`pagar: ${j(r)}`);
     };

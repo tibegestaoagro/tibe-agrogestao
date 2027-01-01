@@ -648,6 +648,7 @@ model Tenant {
   emporio_purchase_items                EmporioPurchaseItem[]
   stock_limits                          StockLimit[]
   emporio_product_stores                EmporioProductStore[]
+  emporio_bank_account_stores           EmporioBankAccountStore[]
   emporio_segments                      EmporioSegment[]
   emporio_product_segments              EmporioProductSegment[]
   stock_transfers                       StockTransfer[]
@@ -890,6 +891,8 @@ model Establishment {
   employees_count      Int?
   /// Documento Mestre (Q398): a empresa (CNPJ) a que a loja pertence.
   company_id           String
+  /// Q695: desligado, a sangria e o malote entram na hora, sem confirmação.
+  handover_confirmation_required Boolean @default(false)
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
@@ -924,6 +927,8 @@ model Establishment {
   purchases                 EmporioPurchase[]
   stock_limits              StockLimit[]
   product_stores            EmporioProductStore[]
+  bank_account_stores       EmporioBankAccountStore[]
+  main_of_settings          EmporioSettings[]                   @relation("EmporioMainEstablishment")
   shopping_items            ShoppingItem[]
   transfers_out             StockTransfer[]                     @relation("TransferOrigin")
   transfers_in              StockTransfer[]                     @relation("TransferDestination")
@@ -1631,9 +1636,27 @@ model BankAccount {
   seller_payments     EmporioSellerPayment[]
   bank_limits         EmporioBankLimit[]
   cash_handovers      CashHandover[]                @relation("CashHandoverBankAccount")
+  stores              EmporioBankAccountStore[]
 
   @@unique([tenant_id, name])
   @@index([tenant_id])
+}
+
+/// Q698: sem linha, a conta aparece em todas as lojas; com linhas, só nelas.
+model EmporioBankAccountStore {
+  id               String   @id @default(cuid())
+  tenant_id        String
+  bank_account_id  String
+  establishment_id String
+  created_at       DateTime @default(now())
+
+  tenant        Tenant        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  bank_account  BankAccount   @relation(fields: [bank_account_id], references: [id], onDelete: Cascade)
+  establishment Establishment @relation(fields: [establishment_id], references: [id], onDelete: Cascade)
+
+  @@unique([bank_account_id, establishment_id])
+  @@index([tenant_id])
+  @@index([establishment_id])
 }
 
 /// Disponibilidade da conta para o PIX quando `pix_all_establishments` é false (Q311).
@@ -1904,10 +1927,13 @@ model EmporioSettings {
   abc_limit_b              Int       @default(95)
   /// Entrega 7d (C141): escopo do custo médio, "loja" ou "empresa". ⚠️ CHECK `EmporioSettings_cost_scope` só na migração. Sem linha, vale "loja".
   cost_scope               String    @default("loja")
+  /// Q697: a loja em que o Caixa abre para quem enxerga mais de uma. Nulo = nenhuma.
+  main_establishment_id    String?
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
-  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  tenant             Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  main_establishment Establishment? @relation("EmporioMainEstablishment", fields: [main_establishment_id], references: [id], onDelete: SetNull)
 }
 
 /// Contador por conta e chave ("venda"; "orcamento" fica para a entrega 4).
@@ -2503,6 +2529,9 @@ model CashHandover {
   /// Onda 4 (C176): para onde a sangria vai. Nulo = gerência da loja; preenchido
   /// = a conta bancária que recebe o dinheiro.
   bank_account_id       String?
+  /// Q703: sangria desfeita; nulo = vale. Os movimentos inversos estão no livro.
+  undone_at             DateTime?
+  undone_by_user_id     String?
 
   tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   establishment  Establishment  @relation(fields: [establishment_id], references: [id], onDelete: Cascade)
@@ -3329,6 +3358,8 @@ model ProductCategory {
   id          String    @id @default(cuid())
   tenant_id   String
   name        String
+  /// Q700: nome de nascença, gravado na primeira renomeação; nulo = nunca renomeada.
+  origin_name String?
   archived_at DateTime?
   created_at  DateTime  @default(now())
 

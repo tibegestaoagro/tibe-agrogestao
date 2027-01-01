@@ -112,7 +112,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
   const abas = [
     { valor: "geral", rotulo: "Visão geral" },
     { valor: "vendas", rotulo: "Vendas" },
-    ...(pode(papel, "dinheiro") ? [{ valor: "dinheiro", rotulo: "Dinheiro" }] : []),
+    ...(pode(papel, "dinheiro") ? [{ valor: "dinheiro", rotulo: "Financeiro" }] : []),
     { valor: "resultado", rotulo: "Resultado" },
     { valor: "itens", rotulo: "Itens" },
     { valor: "estoque", rotulo: "Estoque" },

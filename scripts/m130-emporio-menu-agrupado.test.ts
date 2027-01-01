@@ -56,14 +56,14 @@ console.log("🧭 M130: Empório UX onda 1: menu agrupado\n");
 
 console.log("1. Dono: a ordem e o conteúdo");
 const dono = menuDoEmporio(CONTEXTOS.dono);
-const ordemEsperada = ["Início", "Vender", "Vendas", "Estoque", "Compras", "Gestão de Máquinas", "Dinheiro", "Estatísticas", "Ajustes"];
-check("entradas na ordem combinada, com Gestão de Máquinas entre Compras e Dinheiro", j(dono.map((e) => e.rotulo)) === j(ordemEsperada), j(dono.map((e) => e.rotulo)));
+const ordemEsperada = ["Início", "Vender", "Vendas", "Estoque", "Compras", "Gestão de Máquinas", "Financeiro", "Estatísticas", "Ajustes"];
+check("entradas na ordem combinada, com Gestão de Máquinas entre Compras e Financeiro", j(dono.map((e) => e.rotulo)) === j(ordemEsperada), j(dono.map((e) => e.rotulo)));
 const inicio = dono[0];
 check("Início é item com exact", inicio?.tipo === "item" && inicio.exact === true, j(inicio));
 const vender = dono[1];
 check("Vender é item com destaque", vender?.tipo === "item" && vender.destaque === true, j(vender));
 check(
-  "Vendas, Estoque, Compras, Dinheiro e Ajustes são grupos, e Gestão de Máquinas e Estatísticas são itens",
+  "Vendas, Estoque, Compras, Financeiro e Ajustes são grupos, e Gestão de Máquinas e Estatísticas são itens",
   j(dono.slice(2).map((e) => e.tipo)) === j(["grupo", "grupo", "grupo", "item", "grupo", "item", "grupo"]),
   j(dono.slice(2).map((e) => e.tipo)),
 );
@@ -106,9 +106,9 @@ check(
   j(PAPEIS.map((p) => [p, hrefDe(menuDoEmporio(CONTEXTOS[p]), "Notas recebidas") ?? null])),
 );
 check(
-  "grupo Dinheiro",
-  j(rotulosDe(grupo(dono, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Fechamentos", "Centros de custo"]),
-  j(rotulosDe(grupo(dono, "Dinheiro"))),
+  "grupo Financeiro",
+  j(rotulosDe(grupo(dono, "Financeiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Fechamentos", "Centros de custo"]),
+  j(rotulosDe(grupo(dono, "Financeiro"))),
 );
 check(
   "Estatísticas é item solto, sem grupo",
@@ -157,7 +157,7 @@ check(
   j(hrefsGestor.filter((h) => h.startsWith("/emporio/financeiro"))) === j(["/emporio/financeiro/pagar"]),
   j(hrefsGestor.filter((h) => h.startsWith("/emporio/financeiro"))),
 );
-check("grupo Dinheiro com Caixa e A pagar", j(rotulosDe(grupo(gestor, "Dinheiro"))) === j(["Caixa", "A pagar", "Centros de custo"]), j(rotulosDe(grupo(gestor, "Dinheiro"))));
+check("grupo Financeiro com Caixa e A pagar", j(rotulosDe(grupo(gestor, "Financeiro"))) === j(["Caixa", "A pagar", "Centros de custo"]), j(rotulosDe(grupo(gestor, "Financeiro"))));
 check(
   "sem Despesas, Hoje nem A receber",
   !hrefsGestor.includes("/emporio/despesas") && !hrefsGestor.includes("/emporio/financeiro") && !hrefsGestor.includes("/emporio/financeiro/receber"),
@@ -176,9 +176,9 @@ const rotulosFin = todosOsItens(fin).map((i) => i.rotulo);
 check("não tem Vender", !rotulosFin.includes("Vender"), j(rotulosFin));
 check("não tem Equipe", !rotulosFin.includes("Equipe"), j(rotulosFin));
 check(
-  "Dinheiro com os 8 itens (inclui Encontro de contas, só do financeiro e do dono)",
-  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Fechamentos", "Centros de custo"]),
-  j(rotulosDe(grupo(fin, "Dinheiro"))),
+  "Financeiro com os 8 itens (inclui Encontro de contas, só do financeiro e do dono)",
+  j(rotulosDe(grupo(fin, "Financeiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Fechamentos", "Centros de custo"]),
+  j(rotulosDe(grupo(fin, "Financeiro"))),
 );
 check("Financeiro tem o item Estatísticas", itemSolto(fin, "Estatísticas")?.href === "/emporio/estatisticas", j(fin.map((e) => e.rotulo)));
 
@@ -196,7 +196,7 @@ check("Caixa não está dentro de grupo", !grupos(vend).some((g) => g.itens.some
 check("Lojas não está dentro de grupo", !grupos(vend).some((g) => g.itens.some((i) => i.rotulo === "Lojas")));
 check("vendedor sem Estatísticas", itemSolto(vend, "Estatísticas") === undefined && grupo(vend, "Estatísticas") === undefined);
 check("caixa sem Estatísticas", itemSolto(caixa, "Estatísticas") === undefined);
-check("sem grupo Dinheiro nem Ajustes", grupo(vend, "Dinheiro") === undefined && grupo(vend, "Ajustes") === undefined);
+check("sem grupo Financeiro nem Ajustes", grupo(vend, "Financeiro") === undefined && grupo(vend, "Ajustes") === undefined);
 check("não é plano: tem Vendas e Estoque", grupo(vend, "Vendas") !== undefined && grupo(vend, "Estoque") !== undefined, j(vend.map((e) => e.rotulo)));
 
 check(

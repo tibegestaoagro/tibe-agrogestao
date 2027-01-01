@@ -124,7 +124,7 @@ export default async function FinanceiroPagarPage({
   const cabecalho = (
     <CabecalhoDaTela
       titulo="A pagar"
-      caminho={pode(papel, "dinheiro") ? [{ rotulo: "Dinheiro", href: "/emporio/financeiro" }] : undefined}
+      caminho={pode(papel, "dinheiro") ? [{ rotulo: "Financeiro", href: "/emporio/financeiro" }] : undefined}
       ajuda="Contas avulsas, das despesas fixas, do Vendeu, Pagou, dos fretes e das compras."
     >
       {soLanca ? "A conta que você lança nasce pendente: o pagamento é de quem cuida do dinheiro." : "Pagar tira o dinheiro do caixa do Empório."}

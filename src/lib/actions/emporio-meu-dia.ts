@@ -4,6 +4,7 @@ import { lancaSemPagar, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { diasAte, inicioDoDiaEmSaoPaulo } from "@/lib/dia-calendario";
 import { isFeatureVisibleForUser } from "@/lib/features";
 import { dinheiro } from "@/lib/emporio/historico";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { entradasAbertas } from "@/lib/actions/emporio-caixa";
 import { lojasSemGestor } from "@/lib/actions/emporio-equipe";
@@ -213,7 +214,7 @@ export async function itensDoEmporioNoDia(
         urgente: false,
         dias: diasAte(data, agora),
         fazenda: null,
-        href: "/emporio/caixa?aba=gavetas",
+        href: enderecoDoCaixa("gavetas", {}, s.establishment_id),
       });
     }
   }
@@ -223,7 +224,7 @@ export async function itensDoEmporioNoDia(
   const gerenciadas = ids.filter((id) => pode(papel, "gestor_da_loja", id) || pode(papel, "dinheiro", id));
   if (gerenciadas.length > 0) {
     const pendentes = await db.cashHandover.findMany({
-      where: { establishment_id: { in: gerenciadas }, confirmed_at: null },
+      where: { establishment_id: { in: gerenciadas }, confirmed_at: null, undone_at: null },
       select: { establishment_id: true, amount: true, created_at: true },
     });
     const porLoja = new Map<string, { total: number; desde: Date }>();
@@ -250,7 +251,7 @@ export async function itensDoEmporioNoDia(
         urgente: false,
         dias: diasAte(data, agora),
         fazenda: null,
-        href: "/emporio/caixa?aba=gavetas",
+        href: enderecoDoCaixa("gavetas", {}, loja.id),
       });
     }
   }

@@ -122,6 +122,8 @@ export type EstablishmentView = {
   zip: string | null;
   responsible_user_id: string | null;
   allow_negative_stock: boolean;
+  /** Q695: a sangria e o malote desta loja aguardam confirmação. */
+  handover_confirmation_required: boolean;
   max_discount_pct: number | null;
   default_expense_pct: number | null;
   default_profit_pct: number | null;
@@ -146,6 +148,7 @@ type EstablishmentRow = {
   zip: string | null;
   responsible_user_id: string | null;
   allow_negative_stock: boolean;
+  handover_confirmation_required: boolean;
   max_discount_pct: unknown;
   default_expense_pct: unknown;
   default_profit_pct: unknown;
@@ -170,6 +173,7 @@ function viewEstabelecimento(e: EstablishmentRow): EstablishmentView {
     zip: e.zip,
     responsible_user_id: e.responsible_user_id,
     allow_negative_stock: e.allow_negative_stock,
+    handover_confirmation_required: e.handover_confirmation_required,
     max_discount_pct: decToNum(e.max_discount_pct),
     default_expense_pct: decToNum(e.default_expense_pct),
     default_profit_pct: decToNum(e.default_profit_pct),
@@ -226,6 +230,8 @@ export type EstablishmentInput = {
   zip?: string | null;
   responsible_user_id?: string | null;
   allow_negative_stock?: boolean;
+  /** Q695: ligado, a sangria e o malote aguardam confirmação; quem muda é o Gestor da loja. */
+  handover_confirmation_required?: boolean;
   max_discount_pct?: number | null;
   default_expense_pct?: number | null;
   default_profit_pct?: number | null;
@@ -249,6 +255,9 @@ async function validarLoja(
     zip?: string | null;
   }>
 > {
+  if (input.handover_confirmation_required !== undefined && typeof input.handover_confirmation_required !== "boolean") {
+    return fail("VALIDATION_ERROR", "Diga se a loja pede confirmação.", 422, "handover_confirmation_required");
+  }
   let nome: string | undefined;
   if (input.name !== undefined) {
     nome = String(input.name ?? "").trim();
@@ -336,6 +345,7 @@ const ROTULOS_LOJA: Record<string, string> = {
   zip: "CEP",
   responsible_user_id: "Responsável",
   allow_negative_stock: "Estoque negativo liberado",
+  handover_confirmation_required: "Pedir confirmação de quem recebe o dinheiro",
   max_discount_pct: "Desconto máximo (%)",
   default_expense_pct: "Despesas padrão (%)",
   default_profit_pct: "Lucro padrão (%)",
@@ -355,6 +365,7 @@ function pegarLoja(e: {
   zip: string | null;
   responsible_user_id: string | null;
   allow_negative_stock: boolean;
+  handover_confirmation_required: boolean;
   max_discount_pct: unknown;
   default_expense_pct: unknown;
   default_profit_pct: unknown;
@@ -373,6 +384,7 @@ function pegarLoja(e: {
     zip: e.zip,
     responsible_user_id: e.responsible_user_id,
     allow_negative_stock: e.allow_negative_stock,
+    handover_confirmation_required: e.handover_confirmation_required,
     max_discount_pct: decToNum(e.max_discount_pct as never),
     default_expense_pct: decToNum(e.default_expense_pct as never),
     default_profit_pct: decToNum(e.default_profit_pct as never),
@@ -410,6 +422,7 @@ export async function criarEstabelecimentoAction(
           zip: v.data.zip ?? null,
           responsible_user_id: input.responsible_user_id ?? null,
           allow_negative_stock: input.allow_negative_stock ?? false,
+          handover_confirmation_required: input.handover_confirmation_required ?? false,
           max_discount_pct: input.max_discount_pct ?? null,
           default_expense_pct: input.default_expense_pct ?? null,
           default_profit_pct: input.default_profit_pct ?? null,
@@ -464,6 +477,11 @@ export async function editarEstabelecimentoAction(
   if (visiveis && !visiveis.has(id)) return fail("NOT_FOUND", "Loja não encontrada.", 404);
   const atual = await db.establishment.findFirst({ where: { id } });
   if (!atual) return fail("NOT_FOUND", "Loja não encontrada.", 404);
+  // Q695: a chave decide quem confere o dinheiro desta loja, então é do Gestor DELA.
+  const chave = input.handover_confirmation_required;
+  if (chave !== undefined && chave !== atual.handover_confirmation_required && !pode(papel, "gestor_da_loja", id)) {
+    return recusaDe("gestor_da_loja", "mudar a confirmação do dinheiro desta loja");
+  }
 
   const v = await validarLoja(db, input, id);
   if (!v.ok) return v;
@@ -491,6 +509,9 @@ export async function editarEstabelecimentoAction(
           ...(v.data.zip !== undefined ? { zip: v.data.zip } : {}),
           ...(input.responsible_user_id !== undefined ? { responsible_user_id: input.responsible_user_id } : {}),
           ...(input.allow_negative_stock !== undefined ? { allow_negative_stock: input.allow_negative_stock } : {}),
+          ...(input.handover_confirmation_required !== undefined
+            ? { handover_confirmation_required: input.handover_confirmation_required }
+            : {}),
           ...(input.max_discount_pct !== undefined ? { max_discount_pct: input.max_discount_pct } : {}),
           ...(input.default_expense_pct !== undefined ? { default_expense_pct: input.default_expense_pct } : {}),
           ...(input.default_profit_pct !== undefined ? { default_profit_pct: input.default_profit_pct } : {}),
@@ -503,7 +524,7 @@ export async function editarEstabelecimentoAction(
         pegarLoja(atual),
         pegarLoja(atualizada),
         ROTULOS_LOJA,
-        { allow_negative_stock: (x) => (x ? "Sim" : "Não") },
+        { allow_negative_stock: (x) => (x ? "Sim" : "Não"), handover_confirmation_required: (x) => (x ? "Sim" : "Não") },
       );
       if (atualizada.company_id !== atual.company_id) {
         const empresas = await tx.emporioCompany.findMany({

@@ -1,4 +1,5 @@
 import { formatarNumero } from "@/lib/emporio/numeracao";
+import { contaValeNaLojaWhere } from "@/lib/emporio/lojas-da-conta";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
@@ -442,10 +443,17 @@ export async function lerResumoHojeAction(
   const hoje = hojeEmBrasilia();
   const fimDoDia = new Date(hoje.getTime() + DIA_MS - 1);
 
+  // Q697: com loja, só as contas que valem para ela.
+  const contasDaLoja = lojaId
+    ? (await db.bankAccount.findMany({ where: { archived_at: null, ...contaValeNaLojaWhere(lojaId) }, select: { id: true } }))
+        .map((c) => c.id)
+        .filter((c) => !recorte || recorte.contas.has(c))
+    : null;
   const positions = await lerPosicoes(db, {
     lojaId,
     comContas: true,
     ...(recorte ? { visiveis: lojasDaEmpresa, contas: recorte.contas } : {}),
+    ...(contasDaLoja ? { contas: new Set(contasDaLoja) } : {}),
   });
   const total = positions.reduce((s, p) => s + centavos(p.balance), 0) / 100;
 

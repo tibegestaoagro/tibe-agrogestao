@@ -41,7 +41,7 @@ const ESTRUTURA: readonly EntradaDoMenu[] = [
   { tipo: "item", href: "/emporio/maquinas-usadas", rotulo: "Gestão de Máquinas" },
   {
     tipo: "grupo",
-    rotulo: "Dinheiro",
+    rotulo: "Financeiro",
     itens: [
       { href: "/emporio/financeiro", rotulo: "Hoje" },
       { href: "/emporio/caixa", rotulo: "Caixa" },

@@ -32,7 +32,7 @@ ITENS_DO_DONO = [
     "/emporio/compras",
     "/emporio/compras/notas",
     "/emporio/fornecedores",
-    "/emporio/maquinas-usadas",  # ajustes de 24/12: entrada própria, depois do grupo Compras e antes de Dinheiro
+    "/emporio/maquinas-usadas",  # ajustes de 24/12: entrada própria, depois do grupo Compras e antes de Financeiro
     "/emporio/financeiro",
     "/emporio/caixa",
     "/emporio/financeiro/receber",
@@ -247,8 +247,8 @@ confere("Histórico está dentro do grupo, não no topo", bool(js("(() => { cons
 
 maquinas = js("(() => { const a = Array.from(document.querySelectorAll('nav a')).filter(x => x.getAttribute('href') === '/emporio/maquinas-usadas'); return a.length === 1 ? [a[0].innerText.trim(), !a[0].closest('div.ml-3')] : ['QUANTOS', a.length]; })()")
 confere("Gestão de Máquinas é entrada própria, fora de qualquer subgrupo (Estoque incluído)", maquinas == ["Gestão de Máquinas", True], maquinas)
-ordem_do_topo = js("Array.from(document.querySelectorAll('nav a, nav button')).map(x => x.innerText.trim()).filter(t => ['Estoque', 'Gestão de Máquinas', 'Dinheiro'].includes(t))") or []
-confere("na ordem do menu: o grupo Estoque, depois Gestão de Máquinas, depois Dinheiro", [t for t in ordem_do_topo if t != "Estoque"] == ["Gestão de Máquinas", "Dinheiro"] and ordem_do_topo[0] == "Estoque", ordem_do_topo)
+ordem_do_topo = js("Array.from(document.querySelectorAll('nav a, nav button')).map(x => x.innerText.trim()).filter(t => ['Estoque', 'Gestão de Máquinas', 'Financeiro'].includes(t))") or []
+confere("na ordem do menu: o grupo Estoque, depois Gestão de Máquinas, depois Financeiro", [t for t in ordem_do_topo if t != "Estoque"] == ["Gestão de Máquinas", "Financeiro"] and ordem_do_topo[0] == "Estoque", ordem_do_topo)
 PASTA_DAS_CAPTURAS = os.environ.get("TIBE_CAPTURAS") or tempfile.gettempdir()
 os.makedirs(PASTA_DAS_CAPTURAS, exist_ok=True)
 capture_screenshot(os.path.join(PASTA_DAS_CAPTURAS, "menu-dono.png"), max_dim=1900)

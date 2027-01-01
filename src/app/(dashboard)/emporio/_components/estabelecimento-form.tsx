@@ -34,6 +34,7 @@ export type LojaParaForm = {
   zip: string | null;
   responsible_user_id: string | null;
   allow_negative_stock: boolean;
+  handover_confirmation_required: boolean;
   max_discount_pct: number | null;
   default_expense_pct: number | null;
   default_profit_pct: number | null;
@@ -63,6 +64,7 @@ const ORDEM = [
   "area_m2",
   "employees_count",
   "allow_negative_stock",
+  "handover_confirmation_required",
 ] as const;
 type Campo = (typeof ORDEM)[number];
 
@@ -109,6 +111,7 @@ export function EstabelecimentoForm({
   const [lucro, setLucro] = useState(paraCampo(loja?.default_profit_pct));
   const [desconto, setDesconto] = useState(paraCampo(loja?.max_discount_pct));
   const [negativo, setNegativo] = useState(loja?.allow_negative_stock ?? false);
+  const [pedeConfirmacao, setPedeConfirmacao] = useState(loja?.handover_confirmation_required ?? false);
   const [area, setArea] = useState(paraCampo(loja?.area_m2));
   const [funcionarios, setFuncionarios] = useState(paraCampo(loja?.employees_count));
 
@@ -139,6 +142,7 @@ export function EstabelecimentoForm({
     setLucro(paraCampo(loja?.default_profit_pct));
     setDesconto(paraCampo(loja?.max_discount_pct));
     setNegativo(loja?.allow_negative_stock ?? false);
+    setPedeConfirmacao(loja?.handover_confirmation_required ?? false);
     err.limparTudo();
   }
 
@@ -180,6 +184,7 @@ export function EstabelecimentoForm({
       state: uf || null,
       zip: zip.trim() || null,
       responsible_user_id: responsavel === NINGUEM ? null : responsavel,
+      handover_confirmation_required: pedeConfirmacao,
       default_expense_pct: d as number | null,
       default_profit_pct: l as number | null,
       max_discount_pct: m as number | null,
@@ -556,6 +561,33 @@ export function EstabelecimentoForm({
                 className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
               />
               Permitir vender com estoque negativo
+            </label>
+          )}
+        </Field>
+      )}
+
+      {/* Q695: muda quem gere a loja, e o painel completo só abre para essa pessoa. */}
+      {!somenteMedidas && (
+        <Field
+          label="Sangria e malote"
+          hint="Desligado, a sangria e o malote entram na hora com a gerência ou na conta. Ligado, ficam aguardando até alguém confirmar o valor recebido."
+          id={err.idDe("handover_confirmation_required")}
+          error={err.erros.handover_confirmation_required}
+        >
+          {({ id, ...aria }) => (
+            <label className="flex items-center gap-2 text-sm text-texto-secundario">
+              <input
+                id={id}
+                {...aria}
+                type="checkbox"
+                checked={pedeConfirmacao}
+                onChange={(e) => {
+                  setPedeConfirmacao(e.target.checked);
+                  err.limparCampo("handover_confirmation_required");
+                }}
+                className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+              />
+              Pedir confirmação de quem recebe o dinheiro
             </label>
           )}
         </Field>

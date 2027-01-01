@@ -68,7 +68,8 @@ export function FinanceiroHoje({ resumo, loja, empresa = "" }: { resumo: HojeVie
     // Sem `lugar`, a página não manda ao extrato e precisa da aba: quem olha a posição quer as Contas.
     if (!extra.lugar) p.set("aba", "contas");
     if (empresa) p.set("empresa", empresa);
-    if (loja) p.set("loja", loja);
+    // Q697: sem loja o Caixa abriria na principal, então "todas" vai escrito.
+    p.set("loja", loja || "todas");
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
     return `/emporio/caixa?${p.toString()}`;
   };

@@ -12,6 +12,8 @@ export type ClienteEscolhido = Omit<Required<ClienteParaConferir>, "name"> & {
   name: string;
   incomplete: boolean;
   fixed: boolean;
+  /** Arquivado não se edita (Q701). */
+  archived: boolean;
 };
 
 export type ClienteDaBusca = ClienteEscolhido & { ultima_compra: { em: string; valor: number } | null };
@@ -40,6 +42,7 @@ export function clienteEscolhidoDe(v: ClienteView): ClienteEscolhido {
     system_key: v.fixed ? CONSUMIDOR_FINAL.system_key : null,
     incomplete: v.incomplete,
     fixed: v.fixed,
+    archived: v.archived,
   };
 }
 
@@ -67,5 +70,6 @@ export function consumidorFinalEscolhido(cf: { id: string; name: string }): Clie
     system_key: CONSUMIDOR_FINAL.system_key,
     incomplete: false,
     fixed: true,
+    archived: false,
   };
 }

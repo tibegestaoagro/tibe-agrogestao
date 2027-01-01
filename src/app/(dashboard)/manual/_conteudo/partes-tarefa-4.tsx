@@ -6,13 +6,13 @@ import { BASE_DO_EMPORIO } from "./indice";
 
 const B = BASE_DO_EMPORIO;
 
-/** Dinheiro: Hoje, A receber, Aprovações e a conferência com o banco. */
+/** Financeiro: Hoje, A receber, Aprovações e a conferência com o banco. */
 export function ParteDeDinheiro() {
   return (
     <div className="space-y-2">
       <p>
-        <strong>Dinheiro</strong> é um grupo do menu de <strong>Meu Empório</strong>, com seis telas: <strong>Hoje</strong>,{" "}
-        <strong>Caixa</strong>, <strong>A receber</strong>, <strong>A pagar</strong>, <strong>Aprovações</strong> e <strong>Centros de custo</strong>. Hoje, A
+        <strong>Financeiro</strong> é um grupo do menu de <strong>Meu Empório</strong>, com oito telas: <strong>Hoje</strong>,{" "}
+        <strong>Caixa</strong>, <strong>A receber</strong>, <strong>A pagar</strong>, <strong>Encontro de contas</strong>, <strong>Aprovações</strong>, <strong>Fechamentos</strong> e <strong>Centros de custo</strong>. Hoje, A
         receber e Aprovações são de quem cuida do dinheiro das lojas: o Financeiro, o Gerente geral e o Dono. O Financeiro é uma
         função da Equipe, sem loja fixa e sem balcão, e vê só o Meu Empório. O Caixa está em{" "}
         <Link className="underline" href={`${B}/caixa`}>Caixa</Link>, o A pagar em{" "}
@@ -22,8 +22,9 @@ export function ParteDeDinheiro() {
       <Chamada tipo="saiba">
         <p>
           Quem tem mais de uma loja escolhe a loja no botão <strong>Loja</strong>, no alto da tela (ele mostra “Loja: Todas”
-          ou o nome da loja). Hoje, A receber e A pagar obedecem a ele. <strong>Aprovações</strong> e o{" "}
-          <strong>Caixa</strong> não: elas mostram sempre tudo o que você alcança. Quem tem uma loja só não vê o botão.
+          ou o nome da loja). Hoje, A receber e A pagar obedecem a ele. <strong>Aprovações</strong> não:
+          mostra sempre tudo o que você alcança. O <strong>Caixa</strong> tem o próprio seletor,{" "}
+          <strong>Filtrar por loja</strong>, no alto da tela. Quem tem uma loja só não vê o botão <strong>Loja</strong>.
         </p>
       </Chamada>
 
@@ -31,7 +32,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Saber onde está o dinheiro das lojas agora, o que pagar e o que receber, sem abrir loja por loja."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Hoje</strong>. Quem tem só a função Financeiro já cai aqui ao entrar.</>,
+          <>Abra <strong>Financeiro</strong> e <strong>Hoje</strong>. Quem tem só a função Financeiro já cai aqui ao entrar.</>,
           <>O cartão <strong>Posição de caixa</strong> mostra cada gaveta, a gerência de cada loja e cada conta bancária, com o <strong>Total</strong>. O link <strong>Ver as posições e o extrato</strong> leva ao Caixa.</>,
           <>Os cartões <strong>Vence hoje a pagar</strong>, <strong>Vence hoje a receber</strong> e <strong>Fiado vencido</strong> mostram o que pede ação hoje. Cada um tem um link para a tela que resolve.</>,
           <>Alguns cartões só aparecem quando há o que fazer: <strong>Esperando aprovação</strong>, <strong>A conferir com o banco</strong>, <strong>Cheques a completar</strong> e <strong>Cartão a conferir</strong>. Clique no link do cartão e você cai direto nas linhas.</>,
@@ -50,7 +51,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Ver tudo o que ainda vai entrar, separado por tipo, e dar baixa no que chegou."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>A receber</strong>. No alto, quatro cartões somam <strong>Vencido</strong>, <strong>Vence hoje</strong>, <strong>A vencer</strong> e <strong>Recebido no período</strong>. Clique num deles para filtrar a aba aberta; o <strong>Recebido no período</strong> abre a aba <strong>Recebidas</strong>.</>,
+          <>Abra <strong>Financeiro</strong> e <strong>A receber</strong>. No alto, quatro cartões somam <strong>Vencido</strong>, <strong>Vence hoje</strong>, <strong>A vencer</strong> e <strong>Recebido no período</strong>. Clique num deles para filtrar a aba aberta; o <strong>Recebido no período</strong> abre a aba <strong>Recebidas</strong>.</>,
           <>Abaixo do período (escolha um atalho ou use <strong>Escolher</strong>, com <strong>De</strong> e <strong>Até</strong>), ficam as cinco abas: <strong>Fiado</strong>, <strong>Cheques</strong>, <strong>Boletos</strong>, <strong>Cartões</strong> e <strong>Vencidos</strong>. Cada nome traz o total da aba.</>,
           <>Em <strong>Fiado</strong>, a lista abre por título (veja <Link className="underline" href={`${B}/dinheiro#receber-por-titulo`}>Receber por título</Link>). Na vista <strong>Por cliente</strong>, digite o nome, o CPF ou o telefone em <strong>Buscar cliente</strong> para achar quem deve. Na linha do cliente, clique em <strong>Receber</strong>. Digite o valor (pode ser parcial) e escolha a loja que recebe. O Financeiro recebe só por Pix, na conta da loja; o dinheiro em espécie entra na gaveta, com o Vendedor ou o Caixa. A entrada aparece no extrato da conta como <strong>Fiado recebido</strong>. Se o recebimento foi lançado por engano, o Dono, o Gerente geral e o Financeiro o estornam na ficha do cliente, em <strong>Recebimentos</strong>: veja <Link className="underline" href={`${B}/fiado#estornar-recebimento`}>Fiado</Link>.</>,
           <>Em <strong>Cheques</strong>, cada cheque passa por recebido, depositado, compensado ou devolvido, e pode ser reapresentado (o banco devolveu e vai apresentar de novo) ou repassado a um fornecedor. O cheque com o selo <strong>A completar</strong> ainda não tem banco, agência, conta, número, emitente, CPF ou CNPJ do emitente ou bom para: clique em <strong>Completar</strong>. Ele não se deposita nem se repassa enquanto falta dado. As ações <strong>Devolução temporária</strong>, <strong>Voltou de vez</strong> e <strong>Repassado voltou</strong> estão em <Link className="underline" href={`${B}/caixa#cartao-e-cheques`}>Cartão a receber e cheques</Link>.</>,
@@ -146,7 +147,7 @@ export function ParteDeDinheiro() {
           <>Escolha a <strong>Data prevista</strong> (hoje ou depois: a previsão não vai ao passado) e escreva o <strong>Motivo</strong>, que é obrigatório e fica no Histórico. Clique em <strong>Salvar previsão</strong>.</>,
           <>A linha passa a mostrar <strong>Previsto</strong> e a data, ao lado do vencimento. O vencimento não muda, e a cobrança segue pelo vencimento: só o <strong>Fluxo projetado</strong> lê a previsão.</>,
           <>Para tirar a previsão, abra <strong>Prever</strong> de novo, clique em <strong>Limpar previsão</strong> e escreva o motivo.</>,
-          <>Em <strong>Estatísticas</strong> › <strong>Dinheiro</strong>, uma conta cuja data (a previsão, ou o vencimento quando não há previsão) já passou sai das semanas e vai para a faixa <strong>Atrasados sem previsão</strong>: veja <Link className="underline" href={`${B}/estatisticas#dinheiro`}>Estatísticas</Link>.</>,
+          <>Em <strong>Estatísticas</strong> › <strong>Financeiro</strong>, uma conta cuja data (a previsão, ou o vencimento quando não há previsão) já passou sai das semanas e vai para a faixa <strong>Atrasados sem previsão</strong>: veja <Link className="underline" href={`${B}/estatisticas#dinheiro`}>Estatísticas</Link>.</>,
         ]}
         problemas={[
           {
@@ -166,7 +167,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Registrar uma entrada ou uma saída de dinheiro que já aconteceu, sem passar por A pagar nem por A receber: uma sobra no caixa, uma compra paga na hora."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Hoje</strong> e clique em <strong>Lançamento direto</strong>. Só o Financeiro, o Gerente geral e o Dono veem o botão.</>,
+          <>Abra <strong>Financeiro</strong> e <strong>Hoje</strong> e clique em <strong>Lançamento direto</strong>. Só o Financeiro, o Gerente geral e o Dono veem o botão.</>,
           <>Escolha a <strong>Loja</strong> e o <strong>Tipo</strong>: <strong>Entrada</strong> ou <strong>Saída</strong>. Preencha a <strong>Data</strong> (na gaveta é sempre hoje), o <strong>Valor</strong>, a <strong>Descrição</strong> e o <strong>Subcentro</strong> (de receita na entrada, de despesa na saída). Em <strong>Quem pagou</strong> (entrada) ou <strong>Para quem</strong> (saída), diga se foi um cliente, um fornecedor ou um nome livre, se quiser.</>,
           <>Escolha <strong>Onde o dinheiro entra</strong> (ou <strong>De onde sai o dinheiro</strong>): a gaveta da loja, com o caixa do turno aberto, ou uma conta bancária. Clique em <strong>Lançar</strong>.</>,
           <>Se a saída deixar uma conta bancária negativa, o painel mostra o aviso com o saldo de agora e o de depois, e o botão vira <strong>Confirmar mesmo assim</strong>. Nada foi lançado até você confirmar. Saída da gaveta sem dinheiro suficiente é recusada.</>,
@@ -262,7 +263,7 @@ export function ParteDeDinheiro() {
         passos={[
           <>O Dono ou o Gerente geral define o <strong>Teto sem aprovação (R$)</strong> em <strong>Configurações</strong>, na seção <strong>Alçada de pagamento</strong>. Sem teto, todo pagamento sai direto.</>,
           <>Quem não é Dono nem Gerente geral e paga acima do teto não paga: o aviso diz que o pagamento <strong>ficou esperando aprovação</strong>, e as contas continuam em A pagar.</>,
-          <>O Dono ou o Gerente geral abre <strong>Dinheiro</strong> e <strong>Aprovações</strong> (o cartão <strong>Esperando aprovação</strong>, em Hoje, leva para lá). A aba <strong>Esperando</strong> mostra, em cada pedido, as contas, quem pediu e de onde sai o dinheiro.</>,
+          <>O Dono ou o Gerente geral abre <strong>Financeiro</strong> e <strong>Aprovações</strong> (o cartão <strong>Esperando aprovação</strong>, em Hoje, leva para lá). A aba <strong>Esperando</strong> mostra, em cada pedido, as contas, quem pediu e de onde sai o dinheiro.</>,
           <>Embaixo de cada conta do pedido, a linha mostra o que quem pediu digitou: o <strong>Pagamento parcial</strong> (quanto de quanto), o <strong>Dinheiro a pagar</strong>, o <strong>Desconto</strong> com o motivo e os <strong>Encargos</strong> (juros, multa e outros). Aprovar paga exatamente esses valores; se o aberto da conta mudou desde o pedido, a aprovação recusa e nada é gravado. O pedido que quita uma conta com juros e multa calculados pelo sistema, sem nenhum dos dois digitado, é pago com os juros do dia da aprovação, para a conta não ficar com resto: a tela mostra o valor de hoje.</>,
           <>Clique em <strong>Aprovar</strong> e confirme em <strong>Aprovar e pagar</strong>: o pagamento sai naquele momento, com o saldo conferido de novo. Ou clique em <strong>Recusar</strong> e escreva o <strong>Motivo</strong>.</>,
           <>Em <strong>Decididos</strong> ficam os pedidos aprovados e recusados, com quem decidiu e o motivo, e os marcados como <strong>Vencido</strong>, com o motivo.</>,
@@ -286,7 +287,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Compensar, sem dinheiro, o que um cliente deve com o que a empresa deve a ele como fornecedor (o mesmo CPF ou CNPJ). É do Dono e do Financeiro. Entre duas empresas do grupo, veja Caixa, Entre empresas."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Encontro de contas</strong>. Se a conta tem mais de uma empresa, escolha a <strong>Empresa</strong>: o encontro vale dentro de uma empresa só. Com uma empresa, o seletor não aparece.</>,
+          <>Abra <strong>Financeiro</strong> e <strong>Encontro de contas</strong>. Se a conta tem mais de uma empresa, escolha a <strong>Empresa</strong>: o encontro vale dentro de uma empresa só. Com uma empresa, o seletor não aparece.</>,
           <>A lista mostra quem é cliente e fornecedor ao mesmo tempo (o sistema casa pelo CPF ou CNPJ, escrito com ou sem pontos) e tem título em aberto dos dois lados. Clique em <strong>Fazer o encontro</strong> na linha dele.</>,
           <>Dois quadros se abrem: <strong>Títulos a receber</strong> (vendas no fiado, parcelas de acordo e contas a receber do cliente) e <strong>Títulos a pagar</strong> (contas avulsas, compras e fretes do fornecedor). Marque os títulos que entram no encontro. Um frete só aparece depois de você informar a transportadora, em <strong>A pagar</strong>, no botão <strong>Informar transportadora</strong> da linha do frete.</>,
           <>O campo <strong>Valor do encontro</strong> já vem com o menor dos dois totais marcados, e o sistema reparte o valor pelo vencimento mais antigo primeiro. A coluna <strong>Parte</strong> mostra quanto de cada título entra, e você pode ajustar qualquer uma. Embaixo, a tela soma os dois lados e mostra a <strong>Diferença</strong> enquanto não batem.</>,
@@ -301,7 +302,7 @@ export function ParteDeDinheiro() {
           },
           {
             quando: "“Este título está no encontro de contas nº ...: estorne o encontro antes.”",
-            fazer: "A venda, a compra ou a conta tem baixa de um encontro e não pode ser cancelada assim. Estorne o encontro em Dinheiro, Encontro de contas, e cancele depois.",
+            fazer: "A venda, a compra ou a conta tem baixa de um encontro e não pode ser cancelada assim. Estorne o encontro em Financeiro, Encontro de contas, e cancele depois.",
           },
           {
             quando: "“Esta baixa é do encontro de contas nº ...: estorne o encontro inteiro.”",
@@ -372,7 +373,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Travar o financeiro de um mês que já terminou, empresa por empresa, para ninguém mexer no dinheiro dele sem querer. É só do Dono e do Financeiro."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Fechamentos</strong>. Se a conta tem mais de uma empresa, escolha a empresa no campo <strong>Empresa</strong>. A lista mostra os últimos meses, e cada um diz se o financeiro está <strong>Aberto</strong> ou <strong>Fechado</strong> (em que dia e por quem).</>,
+          <>Abra <strong>Financeiro</strong> e <strong>Fechamentos</strong>. Se a conta tem mais de uma empresa, escolha a empresa no campo <strong>Empresa</strong>. A lista mostra os últimos meses, e cada um diz se o financeiro está <strong>Aberto</strong> ou <strong>Fechado</strong> (em que dia e por quem).</>,
           <>No mês que terminou, toque em <strong>Fechar o financeiro</strong>. O painel mostra a prévia: o resumo traz cada conta, cada gaveta e o dinheiro com a gerência de cada loja da empresa, com o saldo no início do mês, as entradas, as saídas e o saldo no fim, e abaixo as <strong>Pendências</strong> (movimentos sem conciliar, diferença do último saldo informado, cheques não compensados e cartão a creditar).</>,
           <>As pendências avisam, mas não impedem. Confira, e toque em <strong>Fechar o mês</strong>. O retrato fica guardado. Só se fecha um mês que já terminou, e cada empresa fecha o seu: fechar novembro de uma empresa não trava a outra.</>,
           <>Com o mês fechado, qualquer baixa, pagamento, estorno, transferência ou lançamento de dinheiro com data dentro dele é recusado, com a frase embaixo do campo da data. Use uma data de um mês aberto. Receber ou pagar hoje um título que venceu no mês fechado funciona: vale a data da baixa, não a do vencimento.</>,
@@ -417,7 +418,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Marcar, linha por linha, o que já foi conferido com o extrato do banco, e ver o que ainda falta."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Caixa</strong>, na aba <strong>Contas</strong>, e ache <strong>Saldo de cada lugar</strong>. Essa aba só aparece para quem cuida do dinheiro. Se tiver mais de uma loja, use o campo <strong>Filtrar por loja</strong> da própria seção.</>,
+          <>Abra <strong>Financeiro</strong> e <strong>Caixa</strong>, na aba <strong>Contas</strong>, e ache <strong>Saldo de cada lugar</strong>. Essa aba só aparece para quem cuida do dinheiro. Se tiver mais de uma loja, use o seletor <strong>Filtrar por loja</strong>, no alto da tela.</>,
           <>Na linha de uma conta bancária, clique em <strong>Ver extrato</strong>. O extrato abre em página própria, focada na conta, e <strong>Voltar ao Caixa</strong> traz de volta à lista. Ele mostra as entradas e saídas do período, com o saldo de abertura e o de fechamento. Cada linha diz a <strong>Descrição</strong> e, depois do ponto, o <strong>fornecedor ou o cliente</strong>. As contas têm a coluna <strong>Conferência</strong>.</>,
           <>Confira a linha com o extrato do banco e clique em <strong>Conferir com o banco</strong>. A linha passa a mostrar <strong>Conferido em</strong> com o dia.</>,
           <>Se conferiu por engano, clique em <strong>Desfazer a conferência</strong>.</>,
@@ -503,7 +504,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Ver o dinheiro de uma empresa do grupo de cada vez, sem misturar com a outra."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Hoje</strong> (ou <strong>Caixa</strong>, que mostra o campo acima das abas). Se a sua conta tem mais de uma empresa, aparece o campo <strong>Empresa</strong>, com <strong>Todas as empresas</strong> como padrão. Com uma empresa só, o campo não aparece.</>,
+          <>Abra <strong>Financeiro</strong> e <strong>Hoje</strong> (ou <strong>Caixa</strong>, que mostra o campo acima das abas). Se a sua conta tem mais de uma empresa, aparece o campo <strong>Empresa</strong>, com <strong>Todas as empresas</strong> como padrão. Com uma empresa só, o campo não aparece.</>,
           <>Escolha a empresa. Cada lugar de dinheiro pertence a uma empresa, pela loja ou pela conta bancária. Em <strong>Hoje</strong>, os cartões passam a somar só as lojas e as contas dela. No <strong>Caixa</strong>, o recorte vale para tudo: os saldos de cada lugar, o extrato, as <strong>Disponibilidades</strong>, as gavetas, as contas, o cartão, os cheques, os boletos, as entregas, os movimentos e as transferências do período.</>,
           <>A soma das empresas dá o mesmo número de <strong>Todas as empresas</strong>. No cartão <strong>Posição de caixa</strong> do Hoje, o link <strong>Ver as posições e o extrato</strong> abre o Caixa já na empresa escolhida.</>,
         ]}
@@ -610,7 +611,7 @@ export function ParteDeAPagar() {
   return (
     <div className="space-y-2">
       <p>
-        Abra <strong>Dinheiro</strong> e <strong>A pagar</strong>. É a tela de quem gere a loja ou cuida do dinheiro: o Gestor,
+        Abra <strong>Financeiro</strong> e <strong>A pagar</strong>. É a tela de quem gere a loja ou cuida do dinheiro: o Gestor,
         o Gerente geral, o Financeiro e o Dono. Ela tem três abas: <strong>Contas</strong>, <strong>Despesas fixas</strong> e{" "}
         <strong>Vendeu, Pagou</strong>. Quem tem mais de uma loja escolhe a loja no botão <strong>Loja</strong>, no alto da
         tela. Quem tem uma loja só não vê esse botão.
@@ -661,7 +662,7 @@ export function ParteDeAPagar() {
           },
           {
             quando: "“Saldo insuficiente com a gerência da loja”",
-            fazer: "A conta passa do que está com a gerência. Pague só uma parte, complete com Acrescentar outra saída ou confirme antes a sangria ou o malote que está aguardando o gerente.",
+            fazer: "A conta passa do que está com a gerência. Pague só uma parte, complete com Acrescentar outra saída ou, se a loja pede confirmação, confirme antes a sangria ou o malote que está aguardando o gerente.",
           },
           {
             quando: "“Em 20/12 havia R$ … na gaveta” ou “com a gerência”, ao usar uma data passada",
@@ -735,7 +736,7 @@ export function ParteDeAPagar() {
       <Tarefa
         paraQueServe="Cadastrar as contas que se repetem todo mês, como aluguel e luz, e dividir entre as lojas."
         passos={[
-          <>Abra <strong>Dinheiro</strong>, <strong>A pagar</strong>, aba <strong>Despesas fixas</strong>, e clique em <strong>Nova despesa fixa</strong>.</>,
+          <>Abra <strong>Financeiro</strong>, <strong>A pagar</strong>, aba <strong>Despesas fixas</strong>, e clique em <strong>Nova despesa fixa</strong>.</>,
           <>Digite o <strong>Nome</strong>, o <strong>Valor por mês</strong>, o <strong>Dia do vencimento</strong> e, se quiser, a <strong>Categoria</strong> e o <strong>Subcentro</strong> (sem escolha, a despesa vai para A classificar). Em <strong>Começa em</strong>, escolha o mês.</>,
           <>Em <strong>Dividir entre as lojas</strong>, divida em porcentagem ou em valor. A soma precisa fechar 100% ou o valor total.</>,
           <>Na despesa fixa a pagar, escolha o <strong>Destinatário</strong>: um <strong>Fornecedor</strong> cadastrado ou <strong>Outros</strong>, com o nome de quem recebe. Sem isso o painel recusa e diz “Escolha o fornecedor.” (ou “Informe o nome de quem recebe.”) embaixo do campo.</>,
@@ -848,7 +849,7 @@ export function ParteDeAPagar() {
       <Tarefa
         paraQueServe="Contar na margem as despesas que nascem junto com a venda, como comissão, entrega e taxa de cartão."
         passos={[
-          <>Abra <strong>Dinheiro</strong>, <strong>A pagar</strong>, aba <strong>Vendeu, Pagou</strong>, e clique em <strong>Nova regra</strong>.</>,
+          <>Abra <strong>Financeiro</strong>, <strong>A pagar</strong>, aba <strong>Vendeu, Pagou</strong>, e clique em <strong>Nova regra</strong>.</>,
           "Escolha a loja, o nome (por exemplo, Entrega), o cálculo (percentual, valor fixo ou embalagem que sai do estoque) e, se quiser, o subcentro (sem escolha, vai para A classificar), a forma de pagamento e o produto a que ela vale.",
           <>Clique em <strong>Cadastrar regra</strong>. A cada venda, o sistema reconhece a despesa na margem. O dinheiro só sai quando você paga a conta, na aba <strong>Contas</strong>.</>,
         ]}
@@ -887,9 +888,9 @@ export function ParteDeEstatisticas() {
         passos={[
           <>Abra <strong>Estatísticas</strong>. A aba <strong>Visão geral</strong> abre primeiro.</>,
           <>O cartão <strong>Vendas</strong> mostra quanto se vendeu no período, a comparação com o mesmo trecho do mês anterior, as barras por dia, o produto que mais vendeu, o melhor vendedor e quantos produtos ficaram parados.</>,
-          <>O cartão <strong>Dinheiro</strong> só aparece para quem cuida do dinheiro. Ele olha de hoje para a frente e não usa o período do filtro.</>,
+          <>O cartão <strong>Financeiro</strong> só aparece para quem cuida do dinheiro. Ele olha de hoje para a frente e não usa o período do filtro.</>,
           <>O cartão <strong>Resultado</strong> mostra o resultado do mês da data final do período e o ponto de equilíbrio. Se você alcança várias lojas e deixou o botão <strong>Loja</strong> em Todas, ele mostra a soma e uma linha por loja: escolha uma loja para ver o ponto de equilíbrio.</>,
-          <>O link no pé de cada cartão (<strong>Ver vendas ›</strong>, <strong>Ver dinheiro ›</strong>, <strong>Ver resultado ›</strong>) abre a aba dele.</>,
+          <>O link no pé de cada cartão (<strong>Ver vendas ›</strong>, <strong>Ver financeiro ›</strong>, <strong>Ver resultado ›</strong>) abre a aba dele.</>,
         ]}
       >
         <Figura id="estatisticas-visao-geral" />
@@ -1001,11 +1002,11 @@ export function ParteDeEstatisticas() {
         </Chamada>
       </Tarefa>
 
-      <Subtitulo id="dinheiro">Dinheiro, a aba que olha para a frente</Subtitulo>
+      <Subtitulo id="dinheiro">Financeiro, a aba que olha para a frente</Subtitulo>
       <Tarefa
         paraQueServe="Saber quem deve há quanto tempo, o que vence a pagar, onde está o dinheiro e se ele vai dar para pagar o que vem pela frente."
         passos={[
-          <>Abra <strong>Estatísticas</strong> e a aba <strong>Dinheiro</strong>. Ela só aparece para quem cuida do dinheiro: o Financeiro, o Gerente geral e o Dono.</>,
+          <>Abra <strong>Estatísticas</strong> e a aba <strong>Financeiro</strong>. Ela só aparece para quem cuida do dinheiro: o Financeiro, o Gerente geral e o Dono.</>,
           <><strong>A receber por idade</strong> mostra cada cliente com o que deve em dia e o que está vencido há 1 a 15 dias, 16 a 30 dias ou mais de 30. Conta a receber de quem não tem cadastro aparece com o nome digitado.</>,
           <><strong>A pagar por vencimento</strong> junta as contas dos próximos 30 dias por semana e por nome. O que já venceu fica na primeira semana, com a marca <strong>Vencido</strong>. As contas sem data de vencimento ficam no quadro <strong>Sem vencimento</strong>, fora das semanas.</>,
           <><strong>Posição de caixa por lugar</strong> mostra o saldo de hoje de cada gaveta, gerência e conta, e o que entrou e saiu no período do filtro.</>,
@@ -1013,7 +1014,7 @@ export function ParteDeEstatisticas() {
           <>Os botões <strong>Dia</strong>, <strong>Semana</strong>, <strong>Mês</strong>, <strong>Trimestre</strong>, <strong>Semestre</strong> e <strong>Ano</strong> escolhem como juntar os dias. Cada linha mostra as <strong>Entradas</strong>, as <strong>Saídas</strong>, o saldo inicial e o final do grupo, e o <strong>Menor saldo</strong> e o <strong>Maior saldo</strong> de fim de dia, cada um com a data em que aconteceu. A soma dos grupos é sempre a soma dos dias.</>,
           <>O dia em que o saldo fica abaixo de zero é um <strong>dia crítico</strong>. A faixa vermelha <strong>dias com saldo negativo</strong> lista os primeiros doze (e diz “e mais” quantos faltam), a linha do grupo ganha o selo <strong>saldo negativo</strong>, e o valor traz a palavra “(negativo)” escrita: é o aviso de que o dinheiro aperta, e a data em que isso começa.</>,
           <>A transferência entre duas contas da mesma empresa não aparece: o dinheiro só mudou de lugar. Quem tem mais de uma empresa escolhe a empresa em <strong>Empresa</strong>, acima dos botões, e o fluxo passa a contar só as contas e lojas dela.</>,
-          <>A data de cada conta no futuro é a <strong>previsão</strong>, quando há, e o vencimento quando não há. O fiado e a conta a pagar cuja data já passou, sem previsão que a leve para a frente, não entram em dia nenhum: ficam na faixa <strong>Atrasados sem previsão</strong>, logo abaixo da tabela, com a quantidade e o total a receber e a pagar. Essa faixa fica <strong>fora do saldo projetado</strong>. Clique em <strong>Prever</strong> na conta (veja <Link className="underline" href={`${B}/dinheiro#previsao`}>Dinheiro</Link>) e ela volta para o dia da data prevista. A conta sem vencimento fica no quadro <strong>Sem vencimento</strong>.</>,
+          <>A data de cada conta no futuro é a <strong>previsão</strong>, quando há, e o vencimento quando não há. O fiado e a conta a pagar cuja data já passou, sem previsão que a leve para a frente, não entram em dia nenhum: ficam na faixa <strong>Atrasados sem previsão</strong>, logo abaixo da tabela, com a quantidade e o total a receber e a pagar. Essa faixa fica <strong>fora do saldo projetado</strong>. Clique em <strong>Prever</strong> na conta (veja <Link className="underline" href={`${B}/dinheiro#previsao`}>Financeiro</Link>) e ela volta para o dia da data prevista. A conta sem vencimento fica no quadro <strong>Sem vencimento</strong>.</>,
           <>Cada relatório tem dois botões. <strong>Baixar planilha</strong> entrega um arquivo que o Excel abre sem ajuste (colunas separadas por ponto e vírgula, números com vírgula e datas no formato dia/mês/ano). <strong>Imprimir ou salvar em PDF</strong> abre uma folha A4 em outra aba, com o nome da empresa e a data de emissão: clique em <strong>Imprimir</strong> e escolha a impressora ou “Salvar como PDF”. No fluxo de caixa, os dois levam o período, o agrupamento e a empresa que estão na tela.</>,
         ]}
         problemas={[
@@ -1030,8 +1031,8 @@ export function ParteDeEstatisticas() {
             fazer: "É uma despesa com rateio automático que ainda não nasceu. O valor usa a divisão de hoje e pode mudar quando o mês chegar.",
           },
           {
-            quando: "A conta bancária não aparece quando escolho uma loja",
-            fazer: "A conta bancária é da rede inteira e só entra com o botão Loja em Todas.",
+            quando: "Uma conta bancária não entra quando escolho uma loja",
+            fazer: "Na Posição de caixa por lugar (e no cartão Financeiro da Visão geral) de uma loja entra só a conta marcada apenas para ela em Lojas desta conta. A conta sem loja marcada, ou marcada para mais de uma, entra só com o botão Loja em Todas. O Fluxo de caixa não muda com a loja: ele soma todas as lojas e contas da empresa.",
           },
         ]}
       >
@@ -1080,7 +1081,7 @@ export function ParteDeEstatisticas() {
       <Tarefa
         paraQueServe="Ter a folha pronta, ou a planilha, de cada relatório, para imprimir, guardar ou levar ao contador."
         passos={[
-          <>Abra <strong>Estatísticas</strong> e a aba <strong>Relatórios para imprimir</strong>. Os relatórios vêm em grupos: <strong>Vendas</strong>, <strong>Dinheiro</strong> (só para quem cuida do dinheiro) e <strong>Resultado</strong>.</>,
+          <>Abra <strong>Estatísticas</strong> e a aba <strong>Relatórios para imprimir</strong>. Os relatórios vêm em grupos: <strong>Vendas</strong>, <strong>Financeiro</strong> (só para quem cuida do dinheiro) e <strong>Resultado</strong>.</>,
           <>Cada relatório tem dois botões: <strong>Imprimir ou PDF</strong>, que abre a folha A4 em outra aba, e <strong>Planilha</strong>, que baixa o arquivo para o Excel.</>,
           <>Os dois usam o período do filtro e a loja do topo. O resultado do mês vale o mês da data final.</>,
         ]}

@@ -140,10 +140,21 @@ loja_fin = next((l for l in lojas_fin if l.get("name") == LOJA1), None)
 ir("/emporio/financeiro?loja=" + (loja_fin or {}).get("id", ""))
 confere("filtrada pela Loja 1, a casa mostra a conta a pagar vencida (Fin Fornecedor, R$ 100,00)", esperar(lambda: tem("Fin Fornecedor") and tem("R$ 100,00"), 30), texto_principal(1500))
 confere("e o fiado vencido de R$ 30,00, de 1 cliente atrasado", tem("1 cliente atrasado") and tem("R$ 30,00"), texto_principal(1500))
-# No sabado e no domingo a parcela do cartao (venda de ontem, D+1) cai no
-# proximo dia util, e nao hoje: so o cheque e cobrado (28/11/2026, um sabado).
-fim_de_semana = datetime.date.today().weekday() >= 5
-confere("e o cheque de R$ 50,00 e o cartão de R$ 98,00 (2% de R$ 100,00) a receber hoje", tem("Cheques (1 cheque)") and tem("R$ 50,00") and (fim_de_semana or tem("R$ 98,00")), texto_principal(1500))
+# A parcela do cartao (venda de ontem, D+1) so cai hoje em dia util: em fim de semana ou feriado nacional vai
+# para o proximo, e a casa mostra 0 parcelas. Espelha `ehDiaUtil` (src/lib/emporio/dia-util.ts).
+def dia_util(d):
+    a, b, c = d.year % 19, d.year // 100, d.year % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    n = h + l - 7 * ((a + 11 * h + 22 * l) // 451) + 114
+    pascoa = datetime.date(d.year, n // 31, n % 31 + 1)
+    fixos = [(1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15), (11, 20), (12, 25)]
+    moveis = [pascoa + datetime.timedelta(days=x) for x in (-48, -47, -2, 60)]
+    return d.weekday() < 5 and (d.month, d.day) not in fixos and d not in moveis
+
+
+cartao_hoje = "R$ 98,00" if dia_util(datetime.date.today()) else "Cartões (0 parcelas)"
+confere("e o cheque de R$ 50,00 a receber hoje; do cartão (2% de R$ 100,00), " + cartao_hoje, tem("Cheques (1 cheque)") and tem("R$ 50,00") and tem(cartao_hoje), texto_principal(1500))
 
 # --- 2 ---------------------------------------------------------------------------------
 passo("2. Sem Vender nem Equipe no menu; /dashboard volta para a casa")

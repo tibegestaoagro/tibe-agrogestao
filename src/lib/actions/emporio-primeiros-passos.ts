@@ -5,6 +5,7 @@ import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { lojasSemGestor } from "@/lib/actions/emporio-equipe";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import { contarFormasLigadasDaLoja } from "@/lib/actions/emporio-formas-pagamento";
 
 /**
@@ -134,7 +135,7 @@ export async function primeirosPassosAction(
           : {}),
         href: "/emporio/produtos",
       },
-      { key: "saldo_caixa", essential: true, done: saldo > 0, href: "/emporio/caixa?aba=gavetas" },
+      { key: "saldo_caixa", essential: true, done: saldo > 0, href: enderecoDoCaixa("gavetas", {}, loja.id) },
     ];
     if (cartaoVendido.length > 0) {
       steps.push({
@@ -152,7 +153,7 @@ export async function primeirosPassosAction(
     steps.push(
       { key: "despesa_fixa", essential: true, done: fixas > 0, href: "/emporio/financeiro/pagar?aba=fixas" },
       { key: "minimo_maximo", essential: false, done: limites > 0, href: "/emporio/produtos" },
-      { key: "conta_pix", essential: false, done: loja.pix_bank_account_id !== null, href: "/emporio/caixa?aba=gavetas" },
+      { key: "conta_pix", essential: false, done: loja.pix_bank_account_id !== null, href: enderecoDoCaixa("gavetas", {}, loja.id) },
     );
     // Q132: só quem pode definir o Gestor vê o aviso, e ele nunca conta como essencial
     // (nem entra em `steps`: `PassoKey` é fechado e a tela mapeia cada chave a um rótulo).

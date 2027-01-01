@@ -1,4 +1,5 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
+import { contasSoDaLoja } from "@/lib/emporio/lojas-da-conta";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir } from "@/lib/emporio/papel";
@@ -74,6 +75,7 @@ export type FluxoProjetadoView = {
 };
 
 const NOTA_CONTA = "A conta bancária é da rede inteira e só entra em Todas as lojas.";
+const NOTA_CONTA_DA_LOJA = "Só as contas marcadas apenas para esta loja entram aqui. As outras são da rede e entram em Todas as lojas.";
 const NOTA_ESTIMATIVA = "Despesas fixas dos meses sem conta gerada são estimativa (as automáticas, com a base de hoje). O mesmo vale para os valores recorrentes a receber, que entram como entrada.";
 const NOTA_TETO_DE_CONTAS = "Mais de 5.000 contas pendentes: a soma considera as 5.000 primeiras.";
 const NOTA_ATRASADOS =
@@ -110,7 +112,7 @@ async function lerFontesDoFluxo(
     lojasDoRecorte?: Set<string> | null;
     /** As contas cujas baixas agendadas entram; `null` é qualquer conta (a leitura por semana, em Todas as lojas). */
     contasAgendadas: Set<string> | null;
-    /** A baixa agendada é da conta, e a conta é da rede: só entra sem loja escolhida. */
+    /** A baixa agendada é da conta: com loja, só entra a de conta marcada apenas para ela (Q699). */
     comContas: boolean;
     /** C58: a empresa escolhida; só com ela os títulos entre empresas entram. */
     empresaId?: string | null;
@@ -282,10 +284,13 @@ export async function lerFluxoProjetadoAction(
   };
   const acc = semanas.map(() => ({ fiado: 0, cards: 0, checks: 0, boletos: 0, entries: 0, fixed: 0, sched_in: 0, sched_out: 0 }));
 
-  const posicoes = await lerPosicoes(db, { lojaId, visiveis, comContas: !lojaId });
+  // Q699: com loja, entram só as contas marcadas apenas para ela, para o saldo não ser contado em duas lojas.
+  const soDaLoja = lojaId ? await contasSoDaLoja(db, lojaId) : null;
+  const comContas = !soDaLoja || soDaLoja.size > 0;
+  const posicoes = await lerPosicoes(db, { lojaId, visiveis, comContas, ...(soDaLoja ? { contas: soDaLoja } : {}) });
   const abertura = posicoes.reduce((s, p) => s + centavos(p.balance), 0);
 
-  const fontes = await lerFontesDoFluxo(db, ator, { lojaId, visiveis, contasAgendadas: null, comContas: !lojaId, hoje, fimDaJanela });
+  const fontes = await lerFontesDoFluxo(db, ator, { lojaId, visiveis, contasAgendadas: soDaLoja, comContas, hoje, fimDaJanela });
   if (!fontes.ok) return fontes;
   for (const it of fontes.data.itens) {
     const i = semanaDoDia(it.dia);
@@ -296,7 +301,10 @@ export async function lerFluxoProjetadoAction(
   const { atrasados, estimou, contasNoTeto } = fontes.data;
 
   const notes: string[] = [];
-  if (lojaId) notes.push(NOTA_CONTA);
+  if (soDaLoja) {
+    if (soDaLoja.size === 0) notes.push(NOTA_CONTA);
+    else if ((await db.bankAccount.count({ where: { archived_at: null, id: { notIn: [...soDaLoja] } } })) > 0) notes.push(NOTA_CONTA_DA_LOJA);
+  }
   if (estimou) notes.push(NOTA_ESTIMATIVA);
   if (contasNoTeto) notes.push(NOTA_TETO_DE_CONTAS);
   if (atrasados.count > 0) notes.push(NOTA_ATRASADOS);

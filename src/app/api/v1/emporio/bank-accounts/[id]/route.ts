@@ -16,6 +16,8 @@ const schema = z.object({
   pix_all_establishments: z.boolean().optional(),
   establishment_ids: z.array(z.string()).optional(),
   company_id: z.string().nullish(),
+  /** Q698: ausente não mexe; nulo = todas as lojas. */
+  store_ids: z.array(z.string()).nullish(),
   archived: z.boolean({ error: "Informe se a conta fica arquivada." }).optional(),
 });
 

@@ -20,6 +20,8 @@ const schema = z.object({
   pix_all_establishments: z.boolean().optional(),
   establishment_ids: z.array(z.string()).optional(),
   company_id: z.string().nullish(),
+  /** Q698: ausente não mexe; nulo = todas as lojas. */
+  store_ids: z.array(z.string()).nullish(),
 });
 
 async function GETHandler(request: Request) {

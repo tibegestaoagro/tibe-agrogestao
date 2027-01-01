@@ -112,7 +112,7 @@ export type OrcamentoView = {
   establishment_id: string;
   loja: string;
   /** O cliente do Empório (`EmporioCustomer`); antes da Frente 1, `contact`. */
-  customer: { id: string; name: string; phone: string | null; document: string | null; incomplete: boolean };
+  customer: { id: string; name: string; phone: string | null; document: string | null; incomplete: boolean; archived: boolean };
   seller_user_id: string | null;
   /** Onda C: o cadastro do vendedor (nunca junto com o franqueado). */
   seller_id: string | null;
@@ -281,6 +281,7 @@ async function montarOrcamentos(db: TenantPrismaClient, linhas: OrcamentoRow[]):
         document: q.customer?.document ?? null,
         // O cadastro pode ter mudado depois do orçamento: o balcão mostra o aviso de novo.
         incomplete: q.customer ? faltaNoCadastro(q.customer) !== null : false,
+        archived: !!q.customer?.archived_at,
       },
       seller_user_id: q.seller_user_id,
       seller_id: q.seller_id,

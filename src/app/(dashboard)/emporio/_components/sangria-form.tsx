@@ -10,20 +10,21 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
+import type { EntregaView, GavetaDeDestinoView } from "@/lib/actions/emporio-turno";
 import { apiGet, apiPost } from "@/lib/client-api";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 
-// Ordem visual, de cima para baixo. Os nomes são os da API (`POST cash/sessions/:id/withdrawals`).
+// Ordem visual, de cima para baixo. O destino é `bank_account_id` (ou `to_session_id`, na outra gaveta).
 const ORDEM = ["amount", "bank_account_id", "notes"] as const;
 type Campo = (typeof ORDEM)[number];
 
 /** Valor do seletor que quer dizer "a gerência da loja" (sem conta bancária). */
 const GERENCIA = "gerencia";
+const GAVETA = "gaveta:";
 
 /**
- * Sangria: tira dinheiro do caixa durante o turno e deixa numa entrega que
- * espera confirmação. Vai para a gerência da loja ou direto para uma conta
- * bancária da empresa; só vira saldo lá quando a entrega é confirmada.
+ * Sangria: tira dinheiro do caixa durante o turno e leva à gerência, a uma conta da empresa ou a outra
+ * gaveta aberta (Q696). Por baixo são as duas operações de sempre, cada uma na sua rota.
  */
 export function SangriaForm({
   turnoId,
@@ -49,6 +50,8 @@ export function SangriaForm({
   const [destino, setDestino] = useState(GERENCIA);
   const [contas, setContas] = useState<{ id: string; name: string }[]>([]);
   const [falhaDeContas, setFalhaDeContas] = useState(false);
+  const [gavetas, setGavetas] = useState<GavetaDeDestinoView[] | null>(null);
+  const [falhaDeGavetas, setFalhaDeGavetas] = useState(false);
 
   // As contas ativas da empresa da loja, lidas ao abrir o painel (o servidor decide o que vale).
   useEffect(() => {
@@ -62,7 +65,7 @@ export function SangriaForm({
         if (res.ok) {
           setContas(res.data);
           // A conta escolhida antes pode ter saído da lista (arquivada): volta para a gerência.
-          setDestino((d) => (d === GERENCIA || res.data.some((c) => c.id === d) ? d : GERENCIA));
+          setDestino((d) => (d === GERENCIA || d.startsWith(GAVETA) || res.data.some((c) => c.id === d) ? d : GERENCIA));
         } else {
           setFalhaDeContas(true);
         }
@@ -75,6 +78,32 @@ export function SangriaForm({
     };
   }, [open, lojaId]);
 
+  // Os turnos abertos dos outros caixas da empresa. Gaveta que fechou não pode continuar escolhida.
+  useEffect(() => {
+    if (!open) return;
+    let vivo = true;
+    const semGaveta = () => {
+      setFalhaDeGavetas(true);
+      setDestino((d) => (d.startsWith(GAVETA) ? GERENCIA : d));
+    };
+    apiGet<GavetaDeDestinoView[]>(`/api/v1/emporio/cash/sessions/${turnoId}/drawer-targets`)
+      .then((res) => {
+        if (!vivo) return;
+        if (res.ok) {
+          setGavetas(res.data);
+          setDestino((d) =>
+            !d.startsWith(GAVETA) || res.data.some((g) => GAVETA + g.session_id === d) ? d : GERENCIA,
+          );
+        } else semGaveta();
+      })
+      .catch(() => {
+        if (vivo) semGaveta();
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [open, turnoId]);
+
   async function submit() {
     const n = lerNumeroBr(valor);
     if (n === null || n <= 0) {
@@ -84,22 +113,27 @@ export function SangriaForm({
     }
 
     err.limparTudo();
+    const gaveta = destino.startsWith(GAVETA) ? destino.slice(GAVETA.length) : null;
     const assinatura = JSON.stringify([turnoId, n, obs.trim(), destino]);
     if (chave.current?.assinatura !== assinatura) chave.current = { assinatura, key: crypto.randomUUID() };
     setLoading(true);
-    const res = await apiPost(`/api/v1/emporio/cash/sessions/${turnoId}/withdrawals`, {
-      operation_key: chave.current.key,
-      amount: n,
-      notes: obs.trim() || null,
-      ...(destino !== GERENCIA ? { bank_account_id: destino } : {}),
-    });
+    const comum = { operation_key: chave.current.key, amount: n, notes: obs.trim() || null };
+    const res = gaveta
+      ? await apiPost(`/api/v1/emporio/cash/sessions/${turnoId}/drawer-transfers`, { ...comum, to_session_id: gaveta })
+      : await apiPost<EntregaView>(`/api/v1/emporio/cash/sessions/${turnoId}/withdrawals`, {
+          ...comum,
+          ...(destino !== GERENCIA ? { bank_account_id: destino } : {}),
+        });
     setLoading(false);
     if (!res.ok) {
-      err.doServidor(res);
+      // A recusa da gaveta de destino cai no mesmo campo "Para onde vai".
+      err.doServidor(res.field === "to_session_id" ? { ...res, field: "bank_account_id" } : res);
       return;
     }
     chave.current = null;
-    aviso.sucesso(`Sangria de ${reaisBr(n)} feita. Aguarda confirmação.`);
+    if (gaveta) aviso.sucesso(`${reaisBr(n)} passados para outra gaveta.`);
+    else if ((res.data as EntregaView).status === "confirmed") aviso.sucesso(`Sangria de ${reaisBr(n)} feita.`);
+    else aviso.sucesso(`Sangria de ${reaisBr(n)} feita. Aguarda confirmação.`);
     setOpen(false);
     setValor("");
     setObs("");
@@ -115,11 +149,17 @@ export function SangriaForm({
         </Button>
       }
       title={`Sangria do ${caixaNome}`}
-      description="Tire o excesso de dinheiro do caixa e leve à gerência ou ao banco."
+      description="Tire dinheiro do caixa e leve à gerência, ao banco ou a outra gaveta."
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setFalhaDeContas(false);
+        if (o) {
+          // O destino não sobrevive ao fechar: passagem entre gavetas não se desfaz.
+          setDestino(GERENCIA);
+          setFalhaDeContas(false);
+          setFalhaDeGavetas(false);
+          setGavetas(null);
+        }
         if (!o) err.limparTudo();
       }}
       onSubmit={submit}
@@ -151,7 +191,13 @@ export function SangriaForm({
         label="Para onde vai"
         id={err.idDe("bank_account_id")}
         error={err.erros.bank_account_id}
-        hint={falhaDeContas ? "Não foi possível ler as contas: por enquanto só a gerência." : undefined}
+        hint={
+          falhaDeContas
+            ? "Não foi possível ler as contas: por enquanto elas não aparecem."
+            : falhaDeGavetas
+              ? "Não foi possível ler as gavetas: por enquanto elas não aparecem."
+              : undefined
+        }
       >
         {({ id, ...aria }) => (
           <Select
@@ -171,6 +217,16 @@ export function SangriaForm({
                   {c.name}
                 </SelectItem>
               ))}
+              {(gavetas ?? []).map((g) => (
+                <SelectItem key={g.session_id} value={GAVETA + g.session_id}>
+                  {`Outra gaveta: Caixa ${g.register_number}, ${g.establishment_name}`}
+                </SelectItem>
+              ))}
+              {gavetas !== null && gavetas.length === 0 && (
+                <SelectItem value="sem-gaveta" disabled>
+                  Outra gaveta: nenhuma com o turno aberto
+                </SelectItem>
+              )}
             </SelectContent>
           </Select>
         )}

@@ -56,7 +56,7 @@ export default async function FechamentosPage({ searchParams }: { searchParams: 
   const { empresas, empresa: daUrl } = await lerEmpresaDaUrl(db, user, q.empresa);
   const empresa = daUrl || (empresas.length === 1 ? empresas[0].id : "");
   const nomeDaEmpresa = empresas.find((e) => e.id === empresa)?.name ?? "";
-  const caminho = [{ rotulo: "Dinheiro", href: "/emporio/financeiro" }];
+  const caminho = [{ rotulo: "Financeiro", href: "/emporio/financeiro" }];
   const ajuda =
     "Fechar o financeiro de um mês trava as baixas, pagamentos e lançamentos de dinheiro com data dentro dele, só naquela empresa. Só se fecha um mês que já terminou, e a prévia mostra o resumo e as pendências antes de confirmar. Fechar o resultado congela o quadro do Resultado do mês com o retrato de agora, e recusa o que o mudaria. Reabrir pede um motivo, que fica no Histórico.";
 

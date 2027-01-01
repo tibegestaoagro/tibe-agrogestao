@@ -437,6 +437,8 @@ async function secao3() {
   const L1 = l1.data.id;
   const L2 = l2.data.id;
   const L3 = l3.data.id;
+  // D21 (Q695): esta suíte supõe a entrega aguardando; a chave da loja nasce desligada.
+  await prisma.establishment.updateMany({ where: { tenant_id: A.t.id }, data: { handover_confirmation_required: true } });
   await vincularTodas(prisma, A.t.id, [gestor.id, v1.id, v2.id, cx.id], [L1]);
   await vincularTodas(prisma, A.t.id, [va.id, vb.id], [L3]);
   await vincularTodas(prisma, A.t.id, [gestor2.id], [L2]);
@@ -897,6 +899,8 @@ async function secao4(): Promise<Dado> {
   const L2 = l2.data.id;
   await vincularTodas(prisma, t.id, [v1.id, v2.id, v3.id], [L1]);
   await vincularTodas(prisma, t.id, [vA.id], [L2]);
+  // D21 (Q695): esta suíte supõe a entrega aguardando; a chave da loja nasce desligada.
+  await prisma.establishment.updateMany({ where: { tenant_id: t.id }, data: { handover_confirmation_required: true } });
   const r1 = (await db.cashRegister.findFirst({ where: { establishment_id: L1, number: 1 } }))!.id;
   const c2 = await Tu.criarCaixaAction(db, owner, { establishment_id: L1 });
   if (!c2.ok) throw new Error(j(c2));
@@ -1399,6 +1403,8 @@ async function secao7() {
   const loja = await Cat.criarEstabelecimentoAction(db, owner, { name: "M92 s7 Loja" });
   if (!loja.ok) throw new Error(`loja: ${j(loja)}`);
   const L = loja.data.id;
+  // D21 (Q695): esta suíte supõe a entrega aguardando; a chave da loja nasce desligada.
+  await prisma.establishment.updateMany({ where: { tenant_id: t.id }, data: { handover_confirmation_required: true } });
   const reg = (await db.cashRegister.findFirst({ where: { establishment_id: L, number: 1 } }))!.id;
   await Caixa.saldoInicialCaixaAction(db, owner, { cash_register_id: reg, amount: 200 } as never);
 

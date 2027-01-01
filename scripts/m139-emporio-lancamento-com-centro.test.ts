@@ -97,6 +97,8 @@ async function main() {
     const L = await Cat.criarEstabelecimentoAction(db, dono, { name: "M139 Loja" });
     if (!L.ok) throw new Error(`loja: ${JSON.stringify(L)}`);
     const lojaId = L.data.id as string;
+    // D21 (Q695): esta suíte supõe a entrega aguardando; a chave da loja nasce desligada.
+    await prisma.establishment.updateMany({ where: { id: lojaId }, data: { handover_confirmation_required: true } });
     await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: gestorU.id, establishment_id: lojaId } });
     const cat = await db.productCategory.create({ data: scoped({ name: `M139 categoria ${stamp}` }) });
     const prod = await Cat.criarProdutoEmporioAction(db, dono, { name: `M139 Ração ${stamp}`, category_id: cat.id, base_unit: "quilograma" } as Dado);

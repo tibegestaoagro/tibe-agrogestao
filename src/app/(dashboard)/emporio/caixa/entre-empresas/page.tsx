@@ -3,6 +3,7 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { hojeEmBrasilia, dataBr } from "@/lib/emporio/datas";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import { listarContasAction, listarTransferenciasAction } from "@/lib/actions/emporio-caixa";
 import { lerPosicaoEntreEmpresasAction, type ParDaPosicao, type TotaisDaPosicao } from "@/lib/actions/emporio-entre-empresas";
 import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
@@ -41,7 +42,7 @@ function LinhaDeTotais({ rotulo, t }: { rotulo: string; t: TotaisDaPosicao }) {
 export default async function EntreEmpresasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ empresa?: string; de?: string; ate?: string }>;
+  searchParams: Promise<{ empresa?: string; de?: string; ate?: string; loja?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const q = await searchParams;
@@ -51,7 +52,8 @@ export default async function EntreEmpresasPage({
   if (!pode(papel, "entre_empresas")) redirect("/emporio/caixa");
 
   const { empresas, empresa } = await lerEmpresaDaUrl(db, user, q.empresa);
-  const caminhoDaTela = [{ rotulo: "Caixa", href: "/emporio/caixa" }];
+  // Q697: a trilha volta na loja em que a pessoa estava.
+  const caminhoDaTela = [{ rotulo: "Caixa", href: q.loja ? enderecoDoCaixa("contas", {}, q.loja) : "/emporio/caixa" }];
   const ajuda =
     "Dinheiro que anda entre as empresas do grupo: transferir (com ou sem obrigação de devolver), devolver e estornar. Não vira receita nem despesa de ninguém.";
   if (empresas.length <= 1) {
@@ -124,7 +126,7 @@ export default async function EntreEmpresasPage({
         </p>
       )}
 
-      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ de: q.de, ate: q.ate }} />
+      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ de: q.de, ate: q.ate, loja: q.loja }} />
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -267,7 +269,7 @@ export default async function EntreEmpresasPage({
         <p className="text-sm text-texto-secundario">
           Estornar devolve o dinheiro à conta de onde saiu. Transferência com devolução registrada só se estorna depois de estornar a devolução.
         </p>
-        <PeriodoFiltro idBase="entre-empresas" caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ empresa: empresa || undefined }} />
+        <PeriodoFiltro idBase="entre-empresas" caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ empresa: empresa || undefined, loja: q.loja }} />
         {!transferenciasRes.ok ? (
           <EmptyState titulo="Não foi possível ler as transferências">{transferenciasRes.message}</EmptyState>
         ) : transferencias.length === 0 ? (

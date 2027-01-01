@@ -46,9 +46,9 @@ export type ProductView = {
  * Só entra nome que nunca existiu neste tenant.
  */
 export async function ensureProductCategories(db: TenantPrismaClient): Promise<number> {
-  // Sem filtro de `archived_at`: arquivada CONTA como existente.
-  const existentes = await db.productCategory.findMany({ select: { name: true } });
-  const jaTem = new Set(existentes.map((c) => c.name.trim().toLowerCase()));
+  // Arquivada conta como existente, e o nome de origem da renomeada também (Q700).
+  const existentes = await db.productCategory.findMany({ select: { name: true, origin_name: true } });
+  const jaTem = new Set(existentes.flatMap((c) => [c.name, c.origin_name ?? ""]).map((n) => n.trim().toLowerCase()));
   const faltando = CATEGORIAS_INICIAIS.filter((name) => !jaTem.has(name.toLowerCase()));
   if (faltando.length === 0) return 0;
 

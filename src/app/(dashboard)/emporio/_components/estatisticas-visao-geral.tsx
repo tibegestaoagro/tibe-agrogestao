@@ -23,8 +23,8 @@ type Ator = Parameters<typeof relatorioDeVendasAction>[1];
 const corDoResultado = (n: number) => (n < 0 ? "text-perigo-tinta" : n > 0 ? "text-sucesso-tinta" : "text-texto");
 
 /**
- * A Visão geral das Estatísticas: três cartões (Vendas, Dinheiro, Resultado), cada um só busca dados se a pessoa
- * pode vê-lo. Vendas e Resultado seguem o período e a loja do filtro (o Resultado, o mês da data final); o Dinheiro
+ * A Visão geral das Estatísticas: três cartões (Vendas, Financeiro, Resultado), cada um só busca dados se a pessoa
+ * pode vê-lo. Vendas e Resultado seguem o período e a loja do filtro (o Resultado, o mês da data final); o Financeiro
  * olha de hoje para a frente. Uma action que recusa vira uma linha discreta, sem derrubar a página.
  */
 export async function EstatisticasVisaoGeral({
@@ -179,7 +179,7 @@ async function CartaoDeDinheiro({
   ]);
 
   return (
-    <Cartao titulo="Dinheiro" href={href} aviso="Ver dinheiro ›">
+    <Cartao titulo="Financeiro" href={href} aviso="Ver financeiro ›">
       {fluxo.ok ? <Grande valor={reaisBr(fluxo.data.opening_balance)} rotulo="em caixa e nas contas agora" /> : <NaoFoiPossivel />}
       {receber.ok ? (
         <>

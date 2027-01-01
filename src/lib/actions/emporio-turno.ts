@@ -4,7 +4,7 @@ import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma, papelDoEmporio, pode, recusarFiscal, soOProprioTurno } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
-import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
+import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { CATEGORIA_DIFERENCA_CAIXA } from "@/lib/emporio/cartao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
@@ -20,6 +20,7 @@ import {
   RecusaCaixa,
   saldoDaGerencia,
   saldoDoCaixa,
+  saldosDasContas,
   viewDaTransferencia,
   viewsDosCaixas,
   type CaixaRegistradoView,
@@ -64,6 +65,7 @@ const SO_QUEM_ABRIU_SANGRIA_GAVETA = () =>
   fail("NOT_SESSION_OWNER", "Só quem abriu o caixa ou o gestor da loja passa dinheiro para outra gaveta neste turno.", 403);
 const MALOTE_GRANDE = () => fail("MALOTE_TOO_BIG", "O malote não pode passar do que foi contado.", 422, "malote_amount");
 const JA_CONFIRMADA = () => fail("HANDOVER_ALREADY_CONFIRMED", "Esta entrega já foi confirmada.", 409);
+const ENTREGA_DESFEITA = () => fail("ENTREGA_DESFEITA", "Esta sangria foi desfeita: não há o que confirmar.", 409);
 const SEM_CHAVE = () => fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
 const CHAVE_USADA = () => fail("OPERATION_KEY_REUSED", "Esta chave de operação já foi usada em outra operação.", 409, "operation_key");
 
@@ -111,7 +113,14 @@ export type EntregaView = {
   notes: string | null;
   created_by_user_id: string;
   created_at: string;
-  status: "pending" | "confirmed";
+  /** Q703: desfeita vence as outras. */
+  status: "pending" | "confirmed" | "undone";
+  undone_at: string | null;
+  undone_by_user_id: string | null;
+  /** O turno da entrega segue aberto (só assim dá para desfazer). */
+  session_open: boolean;
+  /** Q695: confirmada na hora, sem ninguém conferir o valor. */
+  auto_confirmed: boolean;
   confirmed_at: string | null;
   confirmed_by_user_id: string | null;
   received_amount: number | null;
@@ -126,6 +135,7 @@ const INCLUDE_ENTREGA = {
   establishment: { select: { name: true } },
   cash_register: { select: { number: true } },
   bank_account: { select: { name: true } },
+  cash_session: { select: { closed_at: true } },
 } as const;
 
 type EntregaRow = {
@@ -144,6 +154,10 @@ type EntregaRow = {
   difference: unknown;
   confirm_notes: string | null;
   bank_account_id: string | null;
+  undone_at: Date | null;
+  undone_by_user_id: string | null;
+  confirm_operation_key: string | null;
+  cash_session: { closed_at: Date | null };
   establishment: { name: string };
   cash_register: { number: number };
   bank_account: { name: string } | null;
@@ -162,7 +176,11 @@ function viewDaEntrega(h: EntregaRow): EntregaView {
     notes: h.notes,
     created_by_user_id: h.created_by_user_id,
     created_at: h.created_at.toISOString(),
-    status: h.confirmed_at ? "confirmed" : "pending",
+    status: h.undone_at ? "undone" : h.confirmed_at ? "confirmed" : "pending",
+    undone_at: isoOrNull(h.undone_at),
+    undone_by_user_id: h.undone_by_user_id,
+    session_open: !h.cash_session.closed_at,
+    auto_confirmed: !!h.confirmed_at && !h.confirm_operation_key,
     confirmed_at: isoOrNull(h.confirmed_at),
     confirmed_by_user_id: h.confirmed_by_user_id,
     received_amount: decToNum(h.received_amount as never),
@@ -523,9 +541,48 @@ export async function abrirTurnoAction(
   }
 }
 
+/** Q695: só a loja com a chave ligada faz a sangria e o malote aguardarem. Leia dentro da transação. */
+async function lojaPedeConfirmacao(tx: TenantTransactionClient, lojaId: string): Promise<boolean> {
+  const l = await tx.establishment.findFirstOrThrow({ where: { id: lojaId }, select: { handover_confirmation_required: true } });
+  return l.handover_confirmation_required;
+}
+
+/** O carimbo da entrega que entra na hora: recebida por inteiro, por quem fez, sem `confirm_operation_key` (Q695). */
+const recebidaNaHora = (ator: Ator, valorCent: number, agora: Date) => ({
+  confirmed_at: agora,
+  confirmed_by_user_id: ator.id,
+  received_amount: valorCent / 100,
+  difference: 0,
+});
+
+/** A entrada no destino de uma entrega recebida: a conta da sangria (C178) ou a gerência da loja. */
+async function entrarNoDestino(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  entrega: { id: string; establishment_id: string; bank_account_id: string | null },
+  valorCent: number,
+  agora: Date,
+  notas: string | null = null,
+): Promise<void> {
+  await tx.cashMovement.create({
+    data: scoped({
+      ...(entrega.bank_account_id
+        ? { bank_account_id: entrega.bank_account_id }
+        : { manager_establishment_id: entrega.establishment_id }),
+      cash_handover_id: entrega.id,
+      direction: "entrada" as const,
+      amount: valorCent / 100,
+      origin: entrega.bank_account_id ? ("sangria" as const) : ("entrega_gerencia" as const),
+      occurred_at: agora,
+      notes: notas,
+      created_by_user_id: ator.id,
+    }),
+  });
+}
+
 /**
  * Sangria: notas saem da gaveta para o gerente (ou para uma conta bancária da
- * empresa da loja, C177), aguardando a confirmação.
+ * empresa da loja, C177). Entra na hora, salvo na loja que pede confirmação (Q695).
  */
 export async function sangriaAction(
   db: TenantPrismaClient,
@@ -588,8 +645,10 @@ export async function sangriaAction(
         throw new RecusaCaixa(SEM_DINHEIRO("amount"));
       }
       const agora = opts.agora ?? new Date();
+      const naHora = !(await lojaPedeConfirmacao(tx, sessao.establishment_id));
       const entrega = await tx.cashHandover.create({
         data: scoped({
+          ...(naHora ? recebidaNaHora(ator, valorCent, agora) : {}),
           establishment_id: sessao.establishment_id,
           cash_register_id: sessao.cash_register_id,
           cash_session_id: sessao.id,
@@ -616,12 +675,15 @@ export async function sangriaAction(
           created_by_user_id: ator.id,
         }),
       });
+      if (naHora) await entrarNoDestino(tx, ator, entrega, valorCent, agora);
       await registrarNoHistorico(tx, ator, {
         action: "caixa.sangria",
         establishment_id: sessao.establishment_id,
         target_type: "entrega",
         target_id: entrega.id,
-        summary: `Fez uma sangria de ${dinheiro(valorCent / 100)} do Caixa ${sessao.cash_register.number} da ${sessao.establishment.name}${conta ? ` para a conta ${conta.name}` : ""}`,
+        summary:
+          `Fez uma sangria de ${dinheiro(valorCent / 100)} do Caixa ${sessao.cash_register.number} da ${sessao.establishment.name}${conta ? ` para a conta ${conta.name}` : ""}` +
+          (naHora ? ", que entrou na hora" : ""),
       });
       return entrega.id;
     });
@@ -810,8 +872,8 @@ export async function listarGavetasDeDestinoAction(
 }
 
 /**
- * Encerrar: o operador conta tudo, separa o malote para o gerente (aguardando
- * a confirmação) e o resto fica na gaveta como troco do próximo turno. Encerra
+ * Encerrar: o operador conta tudo, separa o malote para o gerente (na hora ou
+ * aguardando, Q695) e o resto fica na gaveta como troco do próximo turno. Encerra
  * quem abriu, o gestor da loja, ou qualquer um da loja quando ela não tem Caixa.
  */
 export async function encerrarTurnoAction(
@@ -886,9 +948,11 @@ export async function encerrarTurnoAction(
         where: { id: sessao.id },
         data: { closing_expected: esperadoCent / 100, closing_counted: contadoCent / 100, malote_amount: maloteCent / 100 },
       });
+      const naHora = maloteCent > 0 && !(await lojaPedeConfirmacao(tx, sessao.establishment_id));
       if (maloteCent > 0) {
         const malote = await tx.cashHandover.create({
           data: scoped({
+            ...(naHora ? recebidaNaHora(ator, maloteCent, agora) : {}),
             establishment_id: sessao.establishment_id,
             cash_register_id: sessao.cash_register_id,
             cash_session_id: sessao.id,
@@ -912,6 +976,7 @@ export async function encerrarTurnoAction(
             created_by_user_id: ator.id,
           }),
         });
+        if (naHora) await entrarNoDestino(tx, ator, malote, maloteCent, agora);
       }
       await registrarNoHistorico(tx, ator, {
         action: "caixa.encerrar",
@@ -920,7 +985,8 @@ export async function encerrarTurnoAction(
         target_id: sessao.id,
         summary:
           `Encerrou o Caixa ${sessao.cash_register.number} da ${sessao.establishment.name}: contou ${dinheiro(contadoCent / 100)}, ${fraseDaDiferenca(contagem.diffCent)}` +
-          (maloteCent > 0 ? `, malote de ${dinheiro(maloteCent / 100)}` : ""),
+          (maloteCent > 0 ? `, malote de ${dinheiro(maloteCent / 100)}` : "") +
+          (naHora ? ", que entrou na hora" : ""),
       });
       // Q680: o pedido pela gaveta vence com o caixa, inteiro, mesmo com outras origens.
       vencidos = await pedidosDaGaveta(tx, sessao.cash_register_id, { status: "pendente" });
@@ -983,6 +1049,7 @@ export async function confirmarEntregaAction(
   if (!entrega || !(await lojaVisivel(db, ator, entrega.establishment_id))) return NAO_ACHADO("Entrega");
   const negLoja = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "confirmar o dinheiro recebido", entrega.establishment_id);
   if (negLoja) return negLoja;
+  if (entrega.undone_at) return (await repeticao()) ?? ENTREGA_DESFEITA();
   if (entrega.confirmed_at) return (await repeticao()) ?? JA_CONFIRMADA();
   if (!numero(input.received_amount) || centavos(input.received_amount) < 0) {
     return fail("VALIDATION_ERROR", "Informe quanto foi recebido (zero ou mais).", 422, "received_amount");
@@ -1004,7 +1071,7 @@ export async function confirmarEntregaAction(
     await runSerializableTenantTransaction(db, async (tx) => {
       const agora = opts.agora ?? new Date();
       const confirmou = await tx.cashHandover.updateMany({
-        where: { id: entrega.id, confirmed_at: null },
+        where: { id: entrega.id, confirmed_at: null, undone_at: null },
         data: {
           confirmed_at: agora,
           confirmed_by_user_id: ator.id,
@@ -1014,24 +1081,11 @@ export async function confirmarEntregaAction(
           confirm_notes: notas,
         },
       });
-      if (confirmou.count === 0) throw new RecusaCaixa(JA_CONFIRMADA());
-      if (recebidoCent > 0) {
-        await tx.cashMovement.create({
-          data: scoped({
-            // C178: a sangria com destino entra na conta bancária; o resto, na gerência da loja.
-            ...(entrega.bank_account_id
-              ? { bank_account_id: entrega.bank_account_id }
-              : { manager_establishment_id: entrega.establishment_id }),
-            cash_handover_id: entrega.id,
-            direction: "entrada" as const,
-            amount: recebidoCent / 100,
-            origin: entrega.bank_account_id ? ("sangria" as const) : ("entrega_gerencia" as const),
-            occurred_at: agora,
-            notes: notas,
-            created_by_user_id: ator.id,
-          }),
-        });
+      if (confirmou.count === 0) {
+        const atual = await tx.cashHandover.findFirst({ where: { id: entrega.id }, select: { undone_at: true } });
+        throw new RecusaCaixa(atual?.undone_at ? ENTREGA_DESFEITA() : JA_CONFIRMADA());
       }
+      if (recebidoCent > 0) await entrarNoDestino(tx, ator, entrega, recebidoCent, agora, notas);
       if (diffCent !== 0) {
         await createLinkedEntry(tx, {
           emporio_cost_center_id: await idDoCentroDeSistema(
@@ -1068,6 +1122,118 @@ export async function confirmarEntregaAction(
       if (igual) return igual;
       if (err instanceof RecusaCaixa) return err.recusa;
     }
+    throw err;
+  }
+}
+
+/**
+ * Desfazer a sangria errada (Q703), com o turno aberto: a que entrou na hora ou a pendente, nunca a que
+ * alguém confirmou. Quem fez ou o gestor da loja. Grava os movimentos inversos; nada é apagado.
+ */
+export async function desfazerSangriaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  handoverId: string,
+): Promise<ActionResult<EntregaView & { replayed: boolean }>> {
+  const neg = await exigir(db, ator, "vendedor_da_loja", "desfazer uma sangria");
+  if (neg) return neg;
+  escritaComDataDeHoje(); // os movimentos inversos gravam com o instante de agora
+
+  const entrega = await db.cashHandover.findFirst({
+    where: { id: String(handoverId ?? "") },
+    include: { establishment: { select: { name: true } }, cash_register: { select: { number: true } }, cash_session: { select: { closed_at: true } } },
+  });
+  if (!entrega || !(await lojaVisivel(db, ator, entrega.establishment_id))) return NAO_ACHADO("Entrega");
+  const negLoja = await exigir(db, ator, "vendedor_da_loja", "desfazer uma sangria", entrega.establishment_id);
+  if (negLoja) return negLoja;
+  if (entrega.created_by_user_id !== ator.id && !pode(await papelDoEmporio(db, ator), "gestor_da_loja", entrega.establishment_id)) {
+    return fail("FORBIDDEN", "Só quem fez a sangria ou o gestor da loja pode desfazer.", 403);
+  }
+  if (entrega.undone_at) return entregaPorId(db, entrega.id, true);
+  if (entrega.kind !== "sangria") return fail("NAO_E_SANGRIA", "Só a sangria pode ser desfeita. O malote do fechamento não.", 409);
+  if (entrega.cash_session.closed_at) return TURNO_ENCERRADO();
+
+  try {
+    const repetida = await runSerializableTenantTransaction(db, async (tx) => {
+      const atual = await tx.cashHandover.findFirstOrThrow({ where: { id: entrega.id } });
+      if (atual.undone_at) return true;
+      const aberta = await tx.cashSession.findFirst({ where: { id: atual.cash_session_id, open_register_id: { not: null } }, select: { id: true } });
+      if (!aberta) throw new RecusaCaixa(TURNO_ENCERRADO());
+      if (centavos(decToNum(atual.difference) ?? 0) !== 0) {
+        throw new RecusaCaixa(fail("SANGRIA_COM_DIFERENCA", "Esta sangria foi confirmada com valor diferente e não pode ser desfeita.", 409));
+      }
+      // Q703: com a chave de confirmação, o dinheiro já está com quem recebeu.
+      if (atual.confirm_operation_key !== null) {
+        throw new RecusaCaixa(fail("SANGRIA_CONFIRMADA", "Esta sangria já foi confirmada por quem recebeu e não pode ser desfeita.", 409));
+      }
+      const originais = await tx.cashMovement.findMany({ where: { cash_handover_id: atual.id, reverses_movement_id: null } });
+      const saida = originais.find((m) => m.direction === "saida");
+      if (!saida) throw new Error("Sangria sem a saída da gaveta.");
+      const entrada = originais.find((m) => m.direction === "entrada");
+      if (entrada) {
+        const leitor = tx as unknown as TenantPrismaClient;
+        const saldo = entrada.bank_account_id
+          ? ((await saldosDasContas(leitor)).get(entrada.bank_account_id) ?? 0)
+          : await saldoDaGerencia(leitor, atual.establishment_id);
+        if (saldo < centavos(decToNum(entrada.amount) ?? 0)) {
+          throw new RecusaCaixa(fail("SEM_SALDO_NO_DESTINO", "O dinheiro desta sangria já saiu do destino: não dá para desfazer.", 409));
+        }
+        if (entrada.reconciled_at) {
+          throw new RecusaCaixa(
+            fail("MOVIMENTO_CONCILIADO", "A entrada desta sangria na conta já foi conciliada com o extrato: desfaça a conciliação antes.", 409),
+          );
+        }
+      }
+
+      const agora = new Date();
+      const carimbou = await tx.cashHandover.updateMany({
+        where: { id: atual.id, undone_at: null },
+        data: { undone_at: agora, undone_by_user_id: ator.id },
+      });
+      if (carimbou.count === 0) return true;
+      const comum = {
+        cash_handover_id: atual.id,
+        origin: "sangria" as const,
+        occurred_at: agora,
+        notes: atual.notes ? `Sangria desfeita: ${atual.notes}` : "Sangria desfeita",
+        created_by_user_id: ator.id,
+      };
+      await tx.cashMovement.create({
+        data: scoped({
+          ...comum,
+          establishment_id: saida.establishment_id,
+          cash_register_id: saida.cash_register_id,
+          cash_session_id: saida.cash_session_id,
+          direction: "entrada" as const,
+          amount: saida.amount,
+          reverses_movement_id: saida.id,
+        }),
+      });
+      if (entrada) {
+        await tx.cashMovement.create({
+          data: scoped({
+            ...comum,
+            origin: entrada.origin,
+            bank_account_id: entrada.bank_account_id,
+            manager_establishment_id: entrada.manager_establishment_id,
+            direction: "saida" as const,
+            amount: entrada.amount,
+            reverses_movement_id: entrada.id,
+          }),
+        });
+      }
+      await registrarNoHistorico(tx, ator, {
+        action: "caixa.desfazer_sangria",
+        establishment_id: atual.establishment_id,
+        target_type: "entrega",
+        target_id: atual.id,
+        summary: `Desfez a sangria de ${dinheiro(decToNum(atual.amount) ?? 0)} do Caixa ${entrega.cash_register.number} da ${entrega.establishment.name}`,
+      });
+      return false;
+    });
+    return entregaPorId(db, entrega.id, repetida);
+  } catch (err) {
+    if (err instanceof RecusaCaixa) return err.recusa;
     throw err;
   }
 }
@@ -1114,7 +1280,7 @@ export async function listarEntregasAction(
   const lojasComAcesso = visiveis ? [...visiveis].filter((id) => pode(papel, "gestor_da_loja", id) || pode(papel, "dinheiro", id)) : null;
   const where = {
     ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : lojasComAcesso ? { establishment_id: { in: lojasComAcesso } } : {}),
-    confirmed_at: status === "pending" ? null : { not: null },
+    ...(status === "pending" ? { confirmed_at: null, undone_at: null } : { confirmed_at: { not: null } }),
   };
   const total = await db.cashHandover.count({ where });
   const { page, skip, take } = recortar(total, pg.data);

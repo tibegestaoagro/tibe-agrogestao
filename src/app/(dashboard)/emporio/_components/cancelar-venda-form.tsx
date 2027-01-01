@@ -117,6 +117,7 @@ export function CancelarVendaForm({
         >
           {({ id, ...aria }) => (
             <CaixaDaOperacao
+              lojaId={lojaId}
               id={id}
               aria={aria}
               abertos={abertos}

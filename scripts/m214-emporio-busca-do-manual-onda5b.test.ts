@@ -1,6 +1,6 @@
 /**
  * M214: Módulo 39 (Empório), ajustes do financeiro, Onda 5b, Task 3: a busca do Manual acha a parte do "Recebido com
- * taxa" (o cartão recebido com a taxa da antecipação, pela venda), que mora em Dinheiro › A receber.
+ * taxa" (o cartão recebido com a taxa da antecipação, pela venda), que mora em Financeiro › A receber.
  * Roda: `npm run test:m214` (sem banco)
  */
 import { PARTES_DO_EMPORIO, partesQueBatem } from "../src/app/(dashboard)/manual/_conteudo/indice";

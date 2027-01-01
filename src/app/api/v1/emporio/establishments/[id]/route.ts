@@ -25,6 +25,7 @@ const editarSchema = z.object({
   company_id: z.string().nullish(),
   responsible_user_id: z.string().nullish(),
   allow_negative_stock: z.boolean().optional(),
+  handover_confirmation_required: z.boolean().optional(),
   max_discount_pct: z.number().min(0, "Use um valor entre 0 e 100.").max(100, "Use um valor entre 0 e 100.").nullish(),
   default_expense_pct: pct.nullish(),
   default_profit_pct: pct.nullish(),

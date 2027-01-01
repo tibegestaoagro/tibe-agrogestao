@@ -2,6 +2,7 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import {
   lerDisponibilidadesAction,
+  type DisponibilidadeDoLugarView,
   type DisponibilidadesView,
   type SituacaoDoLugar,
   type TotaisDeDisponibilidade,
@@ -110,20 +111,70 @@ export function DisponibilidadesTabelas({ view }: { view: DisponibilidadesView }
   );
 }
 
+/** A mesma conta de `totaisDe` do servidor, em centavos inteiros. */
+function totaisDosLugares(lugares: DisponibilidadeDoLugarView[]): TotaisDeDisponibilidade {
+  const cent = (v: number) => Math.round(v * 100);
+  let pos = 0;
+  let neg = 0;
+  let lim = 0;
+  let usado = 0;
+  let disp = 0;
+  for (const l of lugares) {
+    const c = cent(l.own);
+    if (c >= 0) pos += c;
+    else neg += c;
+    lim += cent(l.limit ?? 0);
+    usado += cent(l.used);
+    disp += cent(l.available);
+  }
+  return {
+    positive_total: pos / 100,
+    negative_total: neg / 100,
+    net_total: (pos + neg) / 100,
+    limit_total: lim / 100,
+    used_total: usado / 100,
+    available_total: disp / 100,
+  };
+}
+
+/** Q697: só os lugares da loja e as contas que valem para ela, com os totais refeitos sobre o que sobrou. */
+function recortarPelaLoja(view: DisponibilidadesView, loja: string, contas: Set<string>): DisponibilidadesView {
+  const companies = view.companies.flatMap((c) => {
+    const places = c.places.filter((p) => (p.kind === "conta" ? contas.has(p.id) : p.establishment_id === loja));
+    return places.length ? [{ company_id: c.company_id, company_name: c.company_name, places, ...totaisDosLugares(places) }] : [];
+  });
+  return {
+    today: view.today,
+    companies,
+    consolidated: {
+      ...totaisDosLugares(companies.flatMap((c) => c.places)),
+      note: companies.length > 1 ? view.consolidated.note : null,
+    },
+  };
+}
+
 /**
  * "Disponibilidades": o saldo próprio de cada lugar, o limite bancário vigente (só informa), o que está sendo
- * usado e o que ainda cabe, por empresa. A empresa escolhida vai ao servidor (`company_id`): nada é somado aqui.
+ * usado e o que ainda cabe, por empresa. A empresa escolhida vai ao servidor (`company_id`); a loja recorta aqui.
  */
 export async function DisponibilidadesSecao({
   db,
   user,
   empresa,
+  loja = "",
+  contasDaLoja,
 }: {
   db: TenantPrismaClient;
   user: Ator;
   empresa: string;
+  /** "" = todas as lojas. */
+  loja?: string;
+  /** As contas que valem para a loja (Q698); nulo = a leitura delas falhou. */
+  contasDaLoja?: Set<string> | null;
 }) {
   const res = await lerDisponibilidadesAction(db, user, { company_id: empresa || undefined });
+  const semContas = !!loja && contasDaLoja === null;
+  const view = !res.ok || semContas ? null : loja ? recortarPelaLoja(res.data, loja, contasDaLoja ?? new Set()) : res.data;
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-texto">Disponibilidades</h2>
@@ -131,14 +182,19 @@ export async function DisponibilidadesSecao({
         O que cada lugar tem hoje e o que ainda pode usar do limite do banco. O limite só informa: não bloqueia
         pagamento nem transferência.
       </p>
-      {res.ok ? (
+      {view ? (
         <>
           <RelatorioAcoes
             csvHref={`/api/v1/emporio/finance/availability${consulta({ company_id: empresa || undefined, format: "csv" })}`}
             imprimirHref={`/emporio/imprimir/relatorio/disponibilidades${consulta({ empresa: empresa || undefined })}`}
           />
-          <DisponibilidadesTabelas view={res.data} />
+          {loja && <p className="text-xs text-texto-secundario">O arquivo e a impressão trazem todas as lojas.</p>}
+          <DisponibilidadesTabelas view={view} />
         </>
+      ) : res.ok ? (
+        <p role="alert" className="text-sm text-perigo-tinta">
+          Não foi possível ler as contas: por enquanto elas não aparecem.
+        </p>
       ) : (
         <EmptyState titulo="Não foi possível ler as disponibilidades">{res.message}</EmptyState>
       )}

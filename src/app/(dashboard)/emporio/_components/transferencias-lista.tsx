@@ -30,12 +30,15 @@ export function TransferenciasLista({
   podeEstornarDeConta,
   podeEstornarDeGerencia,
   podeEntreEmpresas = false,
+  loja,
 }: {
   transferencias: TransferenciaDaListaView[];
   podeEstornarDeConta: boolean;
   podeEstornarDeGerencia: boolean;
   /** Dono e Financeiro: o motivo da transferência entre empresas aponta para a tela dela. */
   podeEntreEmpresas?: boolean;
+  /** A loja da URL do Caixa ("todas" inclusive), para o link não trocar a loja de quem volta. */
+  loja?: string;
 }) {
   if (transferencias.length === 0) {
     return <EmptyState titulo="Nenhuma transferência neste período">As transferências feitas entre as datas escolhidas aparecem aqui.</EmptyState>;
@@ -88,7 +91,7 @@ export function TransferenciasLista({
                     <Badge variant="green">Feita</Badge>
                     <span className="block max-w-xs text-xs text-texto-secundario">{t.reverse_blocked_reason}</span>
                     {podeEntreEmpresas && (
-                      <Link href="/emporio/caixa/entre-empresas" className="block text-xs font-medium text-texto-marca hover:underline">
+                      <Link href={`/emporio/caixa/entre-empresas${loja ? `?loja=${encodeURIComponent(loja)}` : ""}`} className="block text-xs font-medium text-texto-marca hover:underline">
                         Abrir Entre empresas
                       </Link>
                     )}

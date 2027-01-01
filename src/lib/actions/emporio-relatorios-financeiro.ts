@@ -1,4 +1,5 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
+import { contasSoDaLoja } from "@/lib/emporio/lojas-da-conta";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir } from "@/lib/emporio/papel";
@@ -398,11 +399,15 @@ export async function lerPosicaoPorLugarAction(
   const desde = new Date(de.getTime() + MEIA_NOITE_SP_EM_UTC_MS);
   const ateInstante = new Date(ate.getTime() + DIA_MS + MEIA_NOITE_SP_EM_UTC_MS);
   const fimDeHoje = fimDeHojeEmBrasilia();
+  // Q699: com loja, só as contas marcadas apenas para ela.
+  const contas = al.lojaId
+    ? new Set([...(await contasSoDaLoja(db, al.lojaId))].filter((c) => !recorte || recorte.contas.has(c)))
+    : recorte?.contas;
   const posicoes = await lerPosicoes(db, {
     lojaId: al.lojaId,
     visiveis: recorte ? cruzarLojas(al.visiveis, recorte.lojas) : al.visiveis,
-    comContas: !al.lojaId,
-    ...(recorte ? { contas: recorte.contas } : {}),
+    comContas: !al.lojaId || !!contas?.size,
+    ...(contas ? { contas } : {}),
   });
 
   // Uma consulta por tabela, distribuída em memória por lugar.

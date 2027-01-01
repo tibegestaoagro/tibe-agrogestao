@@ -110,7 +110,7 @@ export default async function FinanceiroReceberPage({
       <div className="space-y-6">
         <CabecalhoDaTela
           titulo="A receber"
-          caminho={[{ rotulo: "Dinheiro", href: "/emporio/financeiro" }]}
+          caminho={[{ rotulo: "Financeiro", href: "/emporio/financeiro" }]}
           ajuda="O que ainda vai entrar: fiado, contas a receber avulsas, cheques, boletos e parcelas de cartão."
         />
         {empresas.length > 1 && (
@@ -260,7 +260,7 @@ export default async function FinanceiroReceberPage({
     <div className="space-y-6">
       <CabecalhoDaTela
         titulo="A receber"
-        caminho={[{ rotulo: "Dinheiro", href: "/emporio/financeiro" }]}
+        caminho={[{ rotulo: "Financeiro", href: "/emporio/financeiro" }]}
         ajuda="O que ainda vai entrar: fiado, contas a receber avulsas, cheques, boletos e parcelas de cartão."
       />
       {abas}

@@ -57,7 +57,7 @@ export function ParteDePrimeirosPassos() {
         <><strong>Estoque</strong>: Produtos, Estoque e Transferências.</>,
         <><strong>Compras</strong>: Compras, Notas recebidas e Fornecedores.</>,
         <><strong>Gestão de Máquinas</strong>, solta no menu, logo depois de Compras.</>,
-        <><strong>Dinheiro</strong>: Hoje, Caixa, A receber, A pagar, Encontro de contas, Aprovações, Fechamentos e Centros de custo.</>,
+        <><strong>Financeiro</strong>: Hoje, Caixa, A receber, A pagar, Encontro de contas, Aprovações, Fechamentos e Centros de custo.</>,
         <><strong>Estatísticas</strong>, solta no menu.</>,
         <><strong>Ajustes</strong>: Lojas, Equipe, Histórico e Configurações.</>,
       ]}
@@ -89,7 +89,7 @@ export function ParteDePrimeirosPassos() {
     <Figura id="loja-do-topo" />
     <p className="text-texto">
       <strong>O (i) ao lado do título.</strong> Em cada tela há um (i) junto do título. Passe o mouse ou toque nele: abre
-      uma explicação curta. Alguns balões, como o da conferência com o banco (em Dinheiro › Hoje e no extrato da
+      uma explicação curta. Alguns balões, como o da conferência com o banco (em Financeiro › Hoje e no extrato da
       conta), trazem também o link <strong>Ver no manual</strong>, que leva direto à seção certa deste manual.
     </p>
     </div>
@@ -226,6 +226,10 @@ export function ParteDeProdutos() {
       >
         <Figura id="produto-novo" />
         <p className="text-texto">
+          As categorias de produto têm tela própria, no botão <strong>Categorias</strong>, em <strong>Produtos</strong>{" "}
+          (veja <strong>Categorias de produto</strong>, logo abaixo).
+        </p>
+        <p className="text-texto">
           Máquina ou implemento usado não se cadastra aqui: tem ficha própria, em{" "}
           <Link className="underline" href={`${B}/maquinas-usadas`}>Gestão de Máquinas</Link>.
         </p>
@@ -247,6 +251,28 @@ export function ParteDeProdutos() {
           </p>
         </Chamada>
       </Tarefa>
+
+      <Subtitulo id="categorias">Categorias de produto</Subtitulo>
+      <Tarefa
+        paraQueServe="Criar, renomear, arquivar e reativar as categorias dos produtos. Quem faz é quem cadastra produto."
+        passos={[
+          <>Em <strong>Produtos</strong>, clique em <strong>Categorias</strong>. As categorias valem para a conta inteira: são as mesmas do Estoque da fazenda e da Lista de compra.</>,
+          <>Para criar, clique em <strong>Nova categoria</strong>, digite o nome e salve.</>,
+          <>Para mudar o nome, clique em <strong>Renomear</strong>, na linha da categoria.</>,
+          <>Para tirar das escolhas, clique em <strong>Arquivar</strong> e confirme. Os produtos que a usam continuam com ela. Categoria não se apaga.</>,
+          <>Para trazer de volta, clique em <strong>Mostrar arquivadas</strong> e em <strong>Reativar</strong>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Já existe uma categoria arquivada com esse nome. Reative a que existe.”",
+            fazer: "Clique em Mostrar arquivadas e reative a que existe, em vez de criar outra.",
+          },
+          {
+            quando: "Uma categoria não tem o botão Arquivar",
+            fazer: "É a categoria de máquinas, que o sistema usa. Ela pode ser renomeada, mas não arquivada.",
+          },
+        ]}
+      />
 
       <Subtitulo>Saca fechada e granel</Subtitulo>
       <Tarefa
@@ -425,7 +451,7 @@ export function ParteDeCompras() {
         "Adicione cada item: produto, quantidade e o valor total do item (não o valor de uma unidade).",
         "Informe o frete, se houver. Ele é dividido entre os itens pelo valor de cada um.",
         "Diga como pagou: à vista, a prazo ou parcelado (com entrada, se tiver). Na compra de uma propriedade do dono, a forma de pagamento some: entra só o custo, sem conta a pagar.",
-        <>Se pagou alguma parte na hora (à vista ou a entrada), diga <strong>De onde saiu o dinheiro</strong>: a <strong>Gaveta da loja</strong> (precisa de um caixa com turno aberto na loja; se houver mais de um aberto, escolha qual) ou uma <strong>conta bancária</strong>. O dinheiro sai de lá na hora, e o saldo cai. A parte a prazo vira conta a pagar, que o Financeiro paga depois, em Dinheiro &gt; <Link className="underline" href={`${B}/a-pagar#contas`}>A pagar</Link>.</>,
+        <>Se pagou alguma parte na hora (à vista ou a entrada), diga <strong>De onde saiu o dinheiro</strong>: a <strong>Gaveta da loja</strong> (precisa de um caixa com turno aberto na loja; se houver mais de um aberto, escolha qual) ou uma <strong>conta bancária</strong>. O dinheiro sai de lá na hora, e o saldo cai. A parte a prazo vira conta a pagar, que o Financeiro paga depois, em Financeiro &gt; <Link className="underline" href={`${B}/a-pagar#contas`}>A pagar</Link>.</>,
         "Marque se a mercadoria já chegou. Se não chegou, a conta a pagar nasce hoje e o estoque só entra quando você receber.",
         <>Quando a mercadoria chegar, abra a compra e clique em <strong>Receber</strong>. Se a compra veio de uma nota importada, é mais rápido clicar em <strong>Bipar nota</strong> e bipar o código de barras da nota impressa: veja <Link className="underline" href={`${B}/notas-recebidas#bipar-na-loja`}>Notas recebidas (XML)</Link>.</>,
       ]}

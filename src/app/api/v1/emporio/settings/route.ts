@@ -12,6 +12,7 @@ const editarSchema = z.object({
   quote_footer: z.string({ error: "O rodapé aceita até 500 caracteres." }).nullish(),
   sale_footer: z.string({ error: "O rodapé aceita até 500 caracteres." }).nullish(),
   receipt_width: z.number({ error: "Escolha a largura da bobina: 80 ou 58 mm." }).optional(),
+  main_establishment_id: z.string({ error: "Escolha uma loja ativa." }).nullish(),
 });
 
 async function GETHandler() {

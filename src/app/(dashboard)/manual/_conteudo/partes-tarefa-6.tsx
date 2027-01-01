@@ -244,7 +244,7 @@ export function ParteDeMaquinasUsadas() {
           <>Cadastre o cliente em <Link className="underline" href={`${B}/clientes`}>Clientes</Link> e também em <Link className="underline" href={`${B}/fornecedores`}>Fornecedores</Link>, com <strong>o mesmo CPF ou CNPJ</strong> nos dois.</>,
           <>Em <strong>Gestão de Máquinas</strong>, clique em <strong>Nova máquina</strong> para a máquina do cliente. Escolha <strong>Comprei agora</strong>, o cliente como fornecedor, o valor combinado na troca e, em <strong>Forma de pagamento</strong>, <strong>A prazo</strong>. Nenhum dinheiro sai: fica uma conta a pagar ao cliente.</>,
           <>Venda a sua máquina para o cliente, no <strong>Vender</strong> ou faturando um orçamento. No pagamento, lance o valor da troca em <strong>Fiado</strong> e o restante do jeito que ele for pagar. Não use Boleto para a parte da troca: o boleto não entra no Encontro de contas.</>,
-          <>Abra <strong>Dinheiro</strong> e <Link className="underline" href={`${B}/dinheiro#encontro-de-contas`}>Encontro de contas</Link>. Na linha do cliente, clique em <strong>Fazer o encontro</strong>. Quem faz é o Dono ou o Financeiro.</>,
+          <>Abra <strong>Financeiro</strong> e <Link className="underline" href={`${B}/dinheiro#encontro-de-contas`}>Encontro de contas</Link>. Na linha do cliente, clique em <strong>Fazer o encontro</strong>. Quem faz é o Dono ou o Financeiro.</>,
           <>Marque a venda da sua máquina e a compra da máquina dele, confira o <strong>Valor do encontro</strong>, clique em <strong>Conferir e confirmar o encontro</strong> e em <strong>Confirmar</strong>.</>,
         ]}
         problemas={[

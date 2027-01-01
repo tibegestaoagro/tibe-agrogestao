@@ -215,6 +215,7 @@ export function PagarComissaoForm({
         >
           {({ id, ...aria }) => (
             <CaixaDaOperacao
+              lojaId={lojaDaGaveta}
               id={id}
               aria={aria}
               abertos={abertos}

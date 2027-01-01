@@ -538,7 +538,7 @@ def preparar_centros():
             venc = (hoje - datetime.timedelta(days=dias)).isoformat()
             r = api("POST", "/api/v1/emporio/payables", {
                 "establishment_id": centro["id"],
-                "description": descricao,
+                "description": descricao, "emporio_other_name": "Companhia de Energia Exemplo",
                 "cost_center_id": energia,
                 "amount": valor,
                 "due_date": venc + "T12:00:00-03:00",
@@ -1129,7 +1129,7 @@ figura("fiado-lista", "vendedor_centro", "/emporio/fiado", [
     (1, "M.LIN('Chácara Três Irmãos')", "a linha de um cliente"),
     # A marca Vencido depende do dia: a coluna Vencimento esta sempre la.
     # Abaixo do breakpoint md a coluna se chama "Vence" ('vencimento' nao comeca por 'vence').
-    (2, "(M.TH('Vencimento') || M.TH('Vence'))", "a coluna Vencimento (Vence, no celular)"),
+    (2, "(M.TH('Vencimento') || M.TH('Vence') || M.T('vence '))", "o vencimento (coluna; no celular, a linha vence)"),
     (3, "M.B('Receber')", "o botao Receber"),
 ], hd=600, hc=800)
 
@@ -1163,7 +1163,7 @@ LINHA_DO_CAIXA_ABERTO = "M.B('Conferir').closest('li')"
 figura("caixa-gaveta", "vendedor_centro", "/emporio/caixa?aba=gavetas", [
     # Q153: a gaveta virou os caixas numerados de cada loja.
     (1, LINHA_DO_CAIXA_ABERTO + ".firstElementChild", "a linha de um caixa, com o saldo e a marca Aberto ou Fechado"),
-    (2, "Array.from(" + LINHA_DO_CAIXA_ABERTO + ".querySelectorAll('button')).filter(b => ['Sangria', 'Passar para outra gaveta', 'Conferir', 'Encerrar'].includes(b.innerText.trim()))", "os botoes da linha do caixa aberto (Sangria, Passar para outra gaveta, Conferir e Encerrar)"),
+    (2, "Array.from(" + LINHA_DO_CAIXA_ABERTO + ".querySelectorAll('button')).filter(b => ['Sangria', 'Conferir', 'Encerrar'].includes(b.innerText.trim()))", "os botoes da linha do caixa aberto (Sangria, Conferir e Encerrar)"),
     (3, "document.querySelector('nav[aria-label=\"Abas do Caixa\"]')", "a barra de abas do Caixa"),
 ], limite=4, hd=700, hc=1000)  # Onda 6: sem a secao Movimentos (foi para a aba Movimentos), a tela e curta
 
@@ -1298,7 +1298,7 @@ figura("estatisticas-visao-geral", "dono", "/emporio/estatisticas", [
     (1, "document.querySelector('[role=group][aria-label=\"Período\"]')", "o filtro de periodo"),
     (2, "document.querySelector('nav[aria-label=\"Abas das Estatísticas\"]')", "a barra de abas"),
     (3, "M.C('no mesmo período')", "a frase que compara com o mes passado"),
-    (4, "M.S('Dinheiro')", "o cartao Dinheiro"),
+    (4, "M.S('Financeiro')", "o cartao Financeiro"),
     (5, "M.S('Resultado')", "o cartao Resultado"),
 ], hd=1000, hc=2300)
 
@@ -2282,7 +2282,7 @@ def garantir_um_pagamento_para_estornar():
     if not entry_id or not banco:
         return None
     # A chave da operacao repete a mesma baixa em vez de pagar de novo, nas rodadas seguintes.
-    r = api("POST", "/api/v1/emporio/payables/pay", {"entry_ids": [entry_id], "valores": [{"entry_id": entry_id, "amount": 150}], "from": {"bank_account_id": banco["id"]}, "operation_key": "manual-2a-baixa-da-energia"})
+    r = api("POST", "/api/v1/emporio/payables/pay", {"entry_ids": [entry_id], "valores": [{"entry_id": entry_id, "amount": 150}], "from": {"bank_account_id": banco["id"]}, "operation_key": "manual-2a-baixa-da-energia-" + entry_id})
     confere("estornar-baixa: a baixa de R$ 150,00 da conta de energia existe", r["status"] in (200, 201), r)
     return entry_id
 
@@ -2344,7 +2344,8 @@ def estado_fiado_desconto():
     confere("fiado-desconto: a linha Dinheiro apareceu", "Dinheiro:" in (js("(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText : ''; })()") or ""))
 
 
-figura("fiado-desconto", "vendedor_centro", "/emporio/fiado", [
+# O desconto e do Gestor para cima: o Vendedor nao tem o botao.
+figura("fiado-desconto", "gestor", "/emporio/fiado", [
     (1, "M.L('Desconto (R$)')", "o campo Desconto"),
     (2, "M.L('Valor recebido (R$)')", "o campo Valor recebido"),
     (3, "M.B('Acrescentar outro meio')", "o botao Acrescentar outro meio"),

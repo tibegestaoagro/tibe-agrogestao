@@ -57,6 +57,7 @@ const consultaSchema = z.object({
   de: diaIso("de"),
   ate: diaIso("ate"),
   company_id: z.string().min(1, "Escolha a empresa.").optional(),
+  establishment_id: z.string().min(1, "Escolha a loja.").optional(),
 });
 
 /** GET: as transferências do período (`de` e `ate`, AAAA-MM-DD, até 92 dias), com tarifa, comprovante e estorno. */
@@ -68,6 +69,7 @@ async function GETHandler(request: Request) {
     de: sp.get("de") ?? undefined,
     ate: sp.get("ate") ?? undefined,
     company_id: sp.get("company_id") || undefined,
+    establishment_id: sp.get("establishment_id") || undefined,
   });
   if (!parsed.success) return apiErroDeZod(parsed.error);
   return respostaDaAction(await listarTransferenciasAction(g.db, g.user, parsed.data));

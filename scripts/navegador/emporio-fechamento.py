@@ -1,7 +1,7 @@
 # Validacao viva da Entrega 6a do Meu Emporio (fechamento financeiro do mes por empresa; C105, C111 e C113 de
 # .superpowers/sdd/2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro/decisoes-e-restricoes.md) pela tela:
 #
-#   1. Dono abre Dinheiro > Fechamentos: o mes passado esta "Aberto" e tem o botao "Fechar o financeiro"
+#   1. Dono abre Financeiro > Fechamentos: o mes passado esta "Aberto" e tem o botao "Fechar o financeiro"
 #   2. Dono fecha o mes passado pela previa: o painel mostra o resumo (FE Banco, saldo no fim R$ 1.000,00) e as
 #      pendencias (movimento sem conciliar); confirmando, a linha passa a "Fechado ... por FE Dono" e o botao vira Reabrir
 #   3. Recebimento de fiado com "Data em que caiu" no mes fechado: a recusa aparece EMBAIXO do campo da data, com o
@@ -127,7 +127,7 @@ def espera_a_linha_do_mes(trecho, segundos=60):
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 
 # --- 1. A tela e o menu ------------------------------------------------------------------------------------
-passo("1. Dono abre Dinheiro > Fechamentos: o mes passado esta Aberto, com o botao Fechar o financeiro")
+passo("1. Dono abre Financeiro > Fechamentos: o mes passado esta Aberto, com o botao Fechar o financeiro")
 entrar("dono")
 ir("/emporio")
 abrir_subgrupos()

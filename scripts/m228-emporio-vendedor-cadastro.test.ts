@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { hojeEmBrasilia } from "@/lib/emporio/datas";
 
 exigirBancoLocal();
 
@@ -445,9 +446,11 @@ async function main() {
       const s = await cadastrar(A, { name: "M228 Vendedor Fechado", commission_pct: 10 });
       const SF = idDe(s);
       await vendaComComissao(A, SF, 100, 10); // 10,00
-      const hoje = new Date();
-      const passado = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() - 1, 15, 15, 0, 0));
-      const mes = `${passado.getUTCFullYear()}-${String(passado.getUTCMonth() + 1).padStart(2, "0")}`;
+      const mesHoje = hojeEmBrasilia().slice(0, 7);
+      const [ano, numeroDoMes] = mesHoje.split("-").map(Number);
+      // `Date.UTC` conta o mês a partir de zero: o anterior é o número menos 2.
+      const passado = new Date(Date.UTC(ano, numeroDoMes - 2, 15, 15, 0, 0));
+      const mes = passado.toISOString().slice(0, 7);
       await P.emporioPeriodClose.create({ data: { tenant_id: A.tenantId, company_id: A.empresaId, month: mes, kind: "financeiro", closed_at: new Date(), snapshot: {} } });
       const r = await pagar(A, SF, 2, { establishment_id: A.L1, cash_register_id: A.reg }, { paid_at: passado.toISOString() });
       check("pagar num mês fechado: 409 PERIODO_FECHADO no campo paid_at", erro(r, 409, "paid_at", "PERIODO_FECHADO"), `${r.status} ${j(r.corpo)}`);
@@ -458,7 +461,6 @@ async function main() {
       check("pagar hoje (mês aberto) segue funcionando", hojeOk.status === 201, `${hojeOk.status} ${j(hojeOk.corpo)}`);
 
       // cancelar com o mês de hoje fechado
-      const mesHoje = `${hoje.getUTCFullYear()}-${String(hoje.getUTCMonth() + 1).padStart(2, "0")}`;
       await P.emporioPeriodClose.create({ data: { tenant_id: A.tenantId, company_id: A.empresaId, month: mesHoje, kind: "financeiro", closed_at: new Date(), snapshot: {} } });
       const c = await cancelar(A, SF, String(hojeOk.corpo?.data?.payment?.id));
       check("cancelar com o mês de hoje fechado: 409 PERIODO_FECHADO", erro(c, 409, "canceled_at", "PERIODO_FECHADO"), `${c.status} ${j(c.corpo)}`);
