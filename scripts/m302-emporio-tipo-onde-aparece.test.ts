@@ -403,6 +403,26 @@ async function main() {
       await P.shoppingItem.update({ where: { id: naFazenda.data.id }, data: { status: "comprado" } });
       r = await L.repetirItemAction(db, naFazenda.data.id);
       check("repetir item da fazenda com material que é da fazenda: passa", r.ok === true && r.data.product_id === daFazenda.productId, j(r));
+
+      const fazenda = await P.property.create({ data: { tenant_id: tenantId, name: "M302 fazenda" } });
+      const gravado = async () => [await movimentos(), await P.financialEntry.count({ where: { tenant_id: tenantId } })];
+      const comprar = async (x: Prod, peloItem: boolean) => {
+        const criado = await anotar(null);
+        if (!criado.ok) throw new Error(`item: ${j(criado)}`);
+        if (peloItem) await P.shoppingItem.update({ where: { id: criado.data.id }, data: { product_id: x.productId } });
+        const antesDaCompra = await gravado();
+        const feito = await L.registrarCompraDoItemAction(db, criado.data.id, {
+          amount: 50, quantity: 2, property_id: fazenda.id, product_id: peloItem ? undefined : x.productId, pago: true,
+        });
+        return { feito, mudou: j(await gravado()) !== j(antesDaCompra) };
+      };
+      for (const [rotulo, peloItem] of [["do pedido", false], ["do item", true]] as const) {
+        const c = await comprar(doEmporio, peloItem);
+        check(`compra na fazenda com o material ${rotulo}: recusada`, recusado(c.feito, doEmporio), j(c.feito));
+        check(`e nem movimento nem dinheiro (${rotulo})`, !c.mudou);
+      }
+      const daqui = await comprar(daFazenda, false);
+      check("material que é da fazenda continua comprando na fazenda", daqui.feito.ok === true && daqui.mudou, j(daqui.feito));
     });
   } finally {
     for (const id of tenantIds) {

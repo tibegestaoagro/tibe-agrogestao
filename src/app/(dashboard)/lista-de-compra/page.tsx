@@ -87,8 +87,8 @@ export default async function ListaDeCompraPage() {
               },
             }
           : {}),
-        // Máquina usada não se compra pela lista, nem material de uso e consumo (Q727).
-        AND: { OR: [{ emporio: { is: null } }, { emporio: { is: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO } } }] },
+        // Máquina usada não se compra pela lista, nem o material criado no Empório (Q727).
+        AND: { OR: [{ emporio: { is: null } }, { emporio: { is: { ...NAO_E_MAQUINA, OR: [NAO_E_USO_E_CONSUMO, { created_in_emporio: false }] } } }] },
       },
       select: { id: true, name: true },
       orderBy: { name: "asc" },

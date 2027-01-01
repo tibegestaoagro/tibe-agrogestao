@@ -568,6 +568,9 @@ export async function registrarCompraDoItemAction(
   if (establishment_id) {
     return registrarCompraDoItemNaLoja(db, item, establishment_id, input);
   }
+  // Q727: só o caminho da fazenda; no da loja, a própria compra do Empório recusa.
+  const material = await recusaProdutoDeUso(db, input.product_id ?? item.product_id, false);
+  if (material) return material;
 
   const property_id = input.property_id ?? item.property_id;
   if (!property_id) {
