@@ -223,7 +223,7 @@ export async function itensDoEmporioNoDia(
   const gerenciadas = ids.filter((id) => pode(papel, "gestor_da_loja", id) || pode(papel, "dinheiro", id));
   if (gerenciadas.length > 0) {
     const pendentes = await db.cashHandover.findMany({
-      where: { establishment_id: { in: gerenciadas }, confirmed_at: null },
+      where: { establishment_id: { in: gerenciadas }, confirmed_at: null, undone_at: null },
       select: { establishment_id: true, amount: true, created_at: true },
     });
     const porLoja = new Map<string, { total: number; desde: Date }>();
