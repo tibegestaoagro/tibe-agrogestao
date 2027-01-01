@@ -4,7 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Prisma } from "@/generated/prisma/client";
 import { planejarApresentacao, planejarProdutoEmporio, type Ator, type PlanoDeApresentacao } from "@/lib/actions/emporio-catalogo";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { aoMeioDia } from "@/lib/emporio/datas";
+import { aoMeioDia, momentoDaEntrada } from "@/lib/emporio/datas";
 import { exigir, papelDoEmporio, recusarCaixa, exigirUma, recusarPagamentoDeQuemLanca, lancaSemPagar } from "@/lib/emporio/papel";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
@@ -1341,7 +1341,10 @@ export async function lancarNotaAction(
       : null;
 
   // Q714: o produto na linha de despesa (e o material fora dela), antes de qualquer gravação.
-  const entradas = new Map<number, { product_id: string; quantity: number }>();
+  const NAO_E_MATERIAL = (num: number, campo: string) =>
+    fail("NAO_E_USO_E_CONSUMO", `O item ${num}: só material de uso e consumo pode ser ligado a uma despesa.`, 422, campo);
+  const MATERIAL_ARQUIVADO = () => RECUSA_ITENS("Um dos produtos está arquivado.");
+  const entradas = new Map<number, { emporio_product_id: string; campo: string; product_id: string; quantity: number }>();
   for (const [indice, e] of input.items.entries()) {
     const produtoId = idOuNulo(e.emporio_product_id);
     if (!produtoId) continue;
@@ -1362,10 +1365,8 @@ export async function lancarNotaAction(
     }
     // Produto e embalagem: as mesmas recusas da linha de mercadoria.
     if (!p) return fail("NOT_FOUND", "Produto não encontrado.", 404, "items");
-    if (p.kind !== "uso_consumo") {
-      return fail("NAO_E_USO_E_CONSUMO", `O item ${num}: só material de uso e consumo pode ser ligado a uma despesa.`, 422, campo);
-    }
-    if (p.archived_at) return RECUSA_ITENS("Um dos produtos está arquivado.");
+    if (p.kind !== "uso_consumo") return NAO_E_MATERIAL(num, campo);
+    if (p.archived_at) return MATERIAL_ARQUIVADO();
     const embalagemId = idOuNulo(e.presentation_id);
     const emb = embalagemId ? p.presentations.find((x) => x.id === embalagemId) : undefined;
     if (embalagemId && !emb) return RECUSA_ITENS("A apresentação não pertence ao produto.");
@@ -1374,7 +1375,7 @@ export async function lancarNotaAction(
     if (!(base > 0)) return RECUSA_ITENS("A quantidade de cada item deve ser maior que zero.");
     const quebrada = recusaDeQuantidade(num, base, p.base_unit);
     if (quebrada) return quebrada;
-    entradas.set(num, { product_id: p.product_id, quantity: base });
+    entradas.set(num, { emporio_product_id: p.id, campo, product_id: p.product_id, quantity: base });
   }
 
   for (const item of nota.items) {
@@ -1517,6 +1518,21 @@ export async function lancarNotaAction(
       });
       if (r.count === 0) throw new RecusaDaNota(fail("NFE_SITUACAO", "Só uma nota pendente pode ser lançada.", 422));
 
+      // O material relido aqui: se acabou de virar venda, a entrada sem custo mexeria no custo médio dele.
+      if (entradas.size > 0) {
+        const agora = await tx.emporioProduct.findMany({
+          where: { id: { in: [...entradas.values()].map((x) => x.emporio_product_id) } },
+          select: { id: true, kind: true, archived_at: true },
+        });
+        for (const [num, x] of entradas) {
+          const p = agora.find((a) => a.id === x.emporio_product_id);
+          if (p?.kind !== "uso_consumo") throw new RecusaDaNota(NAO_E_MATERIAL(num, x.campo));
+          if (p.archived_at) throw new RecusaDaNota(MATERIAL_ARQUIVADO());
+        }
+      }
+      // Q298: nota lançada hoje entra na hora do lançamento, depois de uma contagem feita antes.
+      const entrouEm = momentoDaEntrada(input.purchased_at);
+
       const ids: string[] = [];
       if (plano) {
         const compraId = await gravarCompraNaTx(tx, ator, plano);
@@ -1563,7 +1579,7 @@ export async function lancarNotaAction(
               establishment_id: loja.id,
               movement_type: "compra" as const,
               quantity: entrada.quantity,
-              occurred_at: input.purchased_at,
+              occurred_at: entrouEm,
               received_invoice_item_id: item.id,
               recorded_by_user_id: ator.id,
             }),

@@ -578,6 +578,19 @@ async function main() {
       const entrou = com.ok === true && (await ativos(nota.id)).length === 1;
       check("com o material, os mesmos números da nota sem ele", entrou && mudaram(r1, r2).length === 0, j([com.message, entrou, mudaram(r1, r2)]));
     });
+    // 15 ------------------------------------------------------------------------------------------------------
+    await secao("15. lançada hoje, a entrada leva o instante do lançamento (Q298)", async () => {
+      const M = await mkProduto(A, "Esponja M303", "uso_consumo");
+      const nota = await importar([linha("H1")]);
+      const contagem = await Est.registrarContagemAction(db, ator, { establishment_id: loja.id, emporio_product_id: M.id, loose_qty: 5, reason: "teste" });
+      const [contado] = (await P.stockMovement.findMany({ where: { tenant_id: t.id, product_id: M.product_id } })) as Dado[];
+      check("(fixture) há uma contagem antes do lançamento", contagem.ok === true && !!contado, j(contagem));
+      const l = await lancar(nota, [desp(1, M)], { purchased_at: dia(hoje) });
+      const [m] = await ativos(nota.id);
+      const quando = m?.occurred_at?.getTime?.() ?? NaN;
+      check("a entrada não fica no futuro", l.ok === true && quando <= Date.now(), j([l.message, m?.occurred_at]));
+      check("e fica depois da contagem feita antes dela", quando > contado?.occurred_at?.getTime?.(), j([contado?.occurred_at, m?.occurred_at]));
+    });
   } finally {
     try {
       for (const u of usuarios) await resetLoginRateLimit("emporio-nfe", u);
