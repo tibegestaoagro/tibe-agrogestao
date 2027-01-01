@@ -298,8 +298,8 @@ ir("/emporio/caixa/extrato?lugar=conta:" + conta_id + "&loja=" + loja_id + "&de=
 VOLTAR = "(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.innerText.trim() === 'Voltar ao Caixa'); return a ? a.getAttribute('href') : ''; })()"
 esperar(lambda: js(VOLTAR), 60)
 volta = urlsplit(js(VOLTAR) or "")
-quer = {"loja": [loja_id], "de": [de_v], "ate": [ate_v]}
-confere("'Voltar ao Caixa' leva loja, de e ate", volta.path == "/emporio/caixa" and parse_qs(volta.query) == quer, [volta.geturl(), quer])
+quer = {"aba": ["contas"], "loja": [loja_id], "de": [de_v], "ate": [ate_v]}
+confere("'Voltar ao Caixa' volta na aba Contas e leva loja, de e ate (Q697)", volta.path == "/emporio/caixa" and parse_qs(volta.query) == quer, [volta.geturl(), quer])
 # --- 7. Links antigos ---------------------------------------------------------------------------------------
 passo("7. Os links antigos do extrato redirecionam para a pagina nova, com o mesmo recorte")
 de, ate = dia_mais(-2), dia_mais(2)

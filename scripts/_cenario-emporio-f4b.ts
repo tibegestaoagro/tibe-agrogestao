@@ -110,6 +110,8 @@ async function main() {
   const l2 = exigir(await cat.criarEstabelecimentoAction(db, ator, { name: `${PREFIXO}Loja 2` }), "loja 2") as { id: string };
   const racao = (exigir(await cat.criarProdutoEmporioAction(db, ator, { name: `${PREFIXO}Ração`, category_id: categoria.id, base_unit: "quilograma" } as never), "racao") as { id: string }).id;
   const quilo = (exigir(await cat.criarApresentacaoAction(db, ator, racao, { name: "Quilo", base_qty: 1, is_sealed_package: false } as never), "quilo") as { id: string }).id;
+  // Q695: a chave nasce desligada; a Loja 2 pede confirmacao, para o malote poder chegar com diferenca.
+  await prisma.establishment.update({ where: { id: l2.id }, data: { handover_confirmation_required: true } });
   for (const loja of [l1, l2]) {
     exigir(await cat.definirPrecoAction(db, ator, { establishment_id: loja.id, presentation_id: quilo, price: 20 }), "preco");
     exigir(await est.implantarEstoqueAction(db, ator, { establishment_id: loja.id, emporio_product_id: racao, sealed: [], loose_qty: 100, unit_cost: 10 } as never), "estoque");
