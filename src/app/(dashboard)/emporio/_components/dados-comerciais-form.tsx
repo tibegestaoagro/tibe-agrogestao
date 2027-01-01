@@ -17,8 +17,8 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPatch } from "@/lib/client-api";
 import { lerOpcional, paraCampo, rotuloCustoBase } from "./formato";
-import { SeletorEspecies, TEXTO_INSUMO, type EspecieParaForm } from "./produto-novo-form";
-import { AjudaDaTela } from "./ajuda-da-tela";
+import { SeletorEspecies, SeletorTipo, type EspecieParaForm } from "./produto-novo-form";
+import type { TipoDoProduto } from "@/lib/emporio/tipo-do-produto";
 import { SegmentosDoProdutoCampo } from "./segmentos-do-produto-campo";
 
 export type ProdutoParaForm = {
@@ -33,13 +33,14 @@ export type ProdutoParaForm = {
   track_sealed_efetivo: boolean;
   track_lot: boolean;
   track_expiry: boolean;
-  is_supply: boolean;
+  kind: TipoDoProduto;
   expense_pct: number | null;
   profit_pct: number | null;
   segments: { id: string; name: string; archived: boolean }[];
 };
 
 const ORDEM = [
+  "kind",
   "brand",
   "manufacturer",
   "internal_code",
@@ -49,7 +50,6 @@ const ORDEM = [
   "track_sealed",
   "track_lot",
   "track_expiry",
-  "is_supply",
   "expense_pct",
   "profit_pct",
 ] as const;
@@ -64,7 +64,9 @@ export function DadosComerciaisForm({
   podeExcecao,
   especiesLista,
   segmentos,
+  nomesDoTipo,
 }: {
+  nomesDoTipo: Record<TipoDoProduto, string>;
   produto: ProdutoParaForm;
   especiesLista: EspecieParaForm[];
   /** Só os ativos da conta; vazio = o campo não aparece (D5). */
@@ -89,7 +91,9 @@ export function DadosComerciaisForm({
   const [lacrado, setLacrado] = useState<Tri>(paraTri(produto.track_sealed));
   const [lote, setLote] = useState(produto.track_lot);
   const [validade, setValidade] = useState(produto.track_expiry);
-  const [insumo, setInsumo] = useState(produto.is_supply);
+  const [kind, setKind] = useState<TipoDoProduto>(produto.kind);
+  // Q712: o que só serve à venda some e não é enviado (o gravado fica como está).
+  const deUso = kind === "uso_consumo";
   const [despesa, setDespesa] = useState(paraCampo(produto.expense_pct));
   const [lucro, setLucro] = useState(paraCampo(produto.profit_pct));
 
@@ -103,7 +107,7 @@ export function DadosComerciaisForm({
     setLacrado(paraTri(produto.track_sealed));
     setLote(produto.track_lot);
     setValidade(produto.track_expiry);
-    setInsumo(produto.is_supply);
+    setKind(produto.kind);
     setDespesa(paraCampo(produto.expense_pct));
     setLucro(paraCampo(produto.profit_pct));
     err.limparTudo();
@@ -111,9 +115,9 @@ export function DadosComerciaisForm({
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
-    const c = lerOpcional(custo);
-    const d = lerOpcional(despesa);
-    const l = lerOpcional(lucro);
+    const c = deUso ? null : lerOpcional(custo);
+    const d = deUso ? null : lerOpcional(despesa);
+    const l = deUso ? null : lerOpcional(lucro);
     if (c === "invalido") novos.reference_cost = "Não consegui ler esse número.";
     if (podeExcecao && d === "invalido") novos.expense_pct = "Não consegui ler esse número.";
     if (podeExcecao && l === "invalido") novos.profit_pct = "Não consegui ler esse número.";
@@ -134,15 +138,14 @@ export function DadosComerciaisForm({
       brand: brand.trim() || null,
       manufacturer: fabricante.trim() || null,
       internal_code: codigo.trim() || null,
-      species: especies,
+      kind,
+      ...(deUso ? {} : { species: especies }),
       ...(mudouSegmento ? { segment_ids: [...escolhidos, ...arquivados.map((s) => s.id)] } : {}),
-      reference_cost: c as number | null,
-      track_sealed: deTri(lacrado),
+      ...(deUso ? {} : { reference_cost: c as number | null, track_sealed: deTri(lacrado) }),
       track_lot: lote,
       track_expiry: validade,
-      is_supply: insumo,
       // Operador não pode tocar nas exceções: nem enviar, para o servidor não recusar.
-      ...(podeExcecao ? { expense_pct: d as number | null, profit_pct: l as number | null } : {}),
+      ...(podeExcecao && !deUso ? { expense_pct: d as number | null, profit_pct: l as number | null } : {}),
     });
     setLoading(false);
     if (!res.ok) {
@@ -173,6 +176,21 @@ export function DadosComerciaisForm({
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
+      <Field label="Tipo" id={err.idDe("kind")} error={err.erros.kind}>
+        {({ id, ...aria }) => (
+          <SeletorTipo
+            id={id}
+            aria={aria}
+            nomes={nomesDoTipo}
+            valor={kind}
+            onChange={(v) => {
+              setKind(v);
+              err.limparCampo("kind");
+            }}
+          />
+        )}
+      </Field>
+
       <Field label="Marca" id={err.idDe("brand")} error={err.erros.brand}>
         {({ id, ...aria }) => (
           <Input
@@ -220,20 +238,22 @@ export function DadosComerciaisForm({
         )}
       </Field>
 
-      <Field label="Espécie" id={err.idDe("species")} error={err.erros.species}>
-        {({ id, ...aria }) => (
-          <SeletorEspecies
-            id={id}
-            aria={aria}
-            especies={especiesLista}
-            valor={especies}
-            onChange={(v) => {
-              setEspecies(v);
-              err.limparCampo("species");
-            }}
-          />
-        )}
-      </Field>
+      {!deUso && (
+        <Field label="Espécie" id={err.idDe("species")} error={err.erros.species}>
+          {({ id, ...aria }) => (
+            <SeletorEspecies
+              id={id}
+              aria={aria}
+              especies={especiesLista}
+              valor={especies}
+              onChange={(v) => {
+                setEspecies(v);
+                err.limparCampo("species");
+              }}
+            />
+          )}
+        </Field>
+      )}
 
       {(segmentos.length > 0 || arquivados.length > 0 || err.erros.segment_ids) && (
         <div className="space-y-1">
@@ -270,53 +290,57 @@ export function DadosComerciaisForm({
         </div>
       )}
 
-      <Field
-        label={`${rotuloCustoBase(produto.base_unit)} (R$)`}
-        id={err.idDe("reference_cost")}
-        error={err.erros.reference_cost}
-      >
-        {({ id, ...aria }) => (
-          <MoneyInput
-            id={id}
-            {...aria}
-            value={custo}
-            onValueChange={(v) => {
-              setCusto(v);
-              err.limparCampo("reference_cost");
-            }}
-          />
-        )}
-      </Field>
+      {!deUso && (
+        <Field
+          label={`${rotuloCustoBase(produto.base_unit)} (R$)`}
+          id={err.idDe("reference_cost")}
+          error={err.erros.reference_cost}
+        >
+          {({ id, ...aria }) => (
+            <MoneyInput
+              id={id}
+              {...aria}
+              value={custo}
+              onValueChange={(v) => {
+                setCusto(v);
+                err.limparCampo("reference_cost");
+              }}
+            />
+          )}
+        </Field>
+      )}
 
-      <Field
-        label="Controlar lacrado e avulso"
-        hint={
-          lacrado === "auto"
-            ? `Automático: hoje está ${produto.track_sealed_efetivo ? "ligado" : "desligado"}.`
-            : undefined
-        }
-        id={err.idDe("track_sealed")}
-        error={err.erros.track_sealed}
-      >
-        {({ id, ...aria }) => (
-          <Select
-            value={lacrado}
-            onValueChange={(v) => {
-              setLacrado(v as Tri);
-              err.limparCampo("track_sealed");
-            }}
-          >
-            <SelectTrigger id={id} {...aria}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="auto">Automático</SelectItem>
-              <SelectItem value="sim">Ligado</SelectItem>
-              <SelectItem value="nao">Desligado</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-      </Field>
+      {!deUso && (
+        <Field
+          label="Controlar lacrado e avulso"
+          hint={
+            lacrado === "auto"
+              ? `Automático: hoje está ${produto.track_sealed_efetivo ? "ligado" : "desligado"}.`
+              : undefined
+          }
+          id={err.idDe("track_sealed")}
+          error={err.erros.track_sealed}
+        >
+          {({ id, ...aria }) => (
+            <Select
+              value={lacrado}
+              onValueChange={(v) => {
+                setLacrado(v as Tri);
+                err.limparCampo("track_sealed");
+              }}
+            >
+              <SelectTrigger id={id} {...aria}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">Automático</SelectItem>
+                <SelectItem value="sim">Ligado</SelectItem>
+                <SelectItem value="nao">Desligado</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+      )}
 
       <Field label="Lote" id={err.idDe("track_lot")} error={err.erros.track_lot}>
         {({ id, ...aria }) => (
@@ -356,29 +380,7 @@ export function DadosComerciaisForm({
         )}
       </Field>
 
-      <Field label="Insumo" id={err.idDe("is_supply")} error={err.erros.is_supply}>
-        {({ id, ...aria }) => (
-          <div className="flex items-center gap-2 text-sm text-texto-secundario">
-            <label className="flex items-center gap-2">
-              <input
-                id={id}
-                {...aria}
-                type="checkbox"
-                checked={insumo}
-                onChange={(e) => {
-                  setInsumo(e.target.checked);
-                  err.limparCampo("is_supply");
-                }}
-                className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
-              />
-              Insumo: não se vende
-            </label>
-            <AjudaDaTela rotulo="Sobre insumo">{TEXTO_INSUMO}</AjudaDaTela>
-          </div>
-        )}
-      </Field>
-
-      {podeExcecao && (
+      {podeExcecao && !deUso && (
         <>
           <Field
             label="Despesas deste produto (%)"

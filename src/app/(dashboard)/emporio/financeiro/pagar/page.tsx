@@ -1,4 +1,5 @@
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
@@ -153,7 +154,7 @@ export default async function FinanceiroPagarPage({
     const [regrasRes, produtosDb] = await Promise.all([
       listarRegrasVariaveisAction(db, user, { establishment_id: loja || undefined }),
       db.emporioProduct.findMany({
-        where: NAO_E_MAQUINA,
+        where: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO },
         select: {
           id: true,
           archived_at: true,

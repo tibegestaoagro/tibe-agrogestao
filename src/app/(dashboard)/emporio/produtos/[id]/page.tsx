@@ -31,6 +31,7 @@ import { Paginacao, paginaDaUrl } from "../../_components/paginacao";
 import { ArquivarBotao } from "../../_components/arquivar-botao";
 import { NomeProdutoForm } from "../../_components/nome-produto-form";
 import { DadosComerciaisForm } from "../../_components/dados-comerciais-form";
+import { NOME_DO_TIPO } from "@/lib/emporio/tipo-do-produto";
 import { LojasDoProdutoForm } from "../../_components/lojas-do-produto-form";
 import { ApresentacaoForm } from "../../_components/apresentacao-form";
 import { PrecoForm, AplicarSugeridoBotao } from "../../_components/preco-form";
@@ -211,6 +212,7 @@ export default async function ProdutoEmporioPage({
           <h2 className="text-lg font-semibold text-texto">Dados comerciais</h2>
           {podeEscrever && (
             <DadosComerciaisForm
+              nomesDoTipo={NOME_DO_TIPO}
               produto={p}
               podeExcecao={ehConta}
               especiesLista={especiesLista}

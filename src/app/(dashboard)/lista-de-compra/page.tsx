@@ -1,4 +1,5 @@
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import { redirect } from "next/navigation";
 import { getSessionUser, getTenantDb, getActiveProfiles } from "@/lib/tenant-context";
 import { canWrite } from "@/lib/permissions";
@@ -86,8 +87,8 @@ export default async function ListaDeCompraPage() {
               },
             }
           : {}),
-        // Máquina usada não se compra pela lista.
-        AND: { OR: [{ emporio: { is: null } }, { emporio: { is: NAO_E_MAQUINA } }] },
+        // Máquina usada não se compra pela lista, nem material de uso e consumo (Q727).
+        AND: { OR: [{ emporio: { is: null } }, { emporio: { is: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO } } }] },
       },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
@@ -99,7 +100,7 @@ export default async function ListaDeCompraPage() {
   // no Empório (Q51), e o item da loja ficava sem como escolher o produto dele.
   const produtosDaLoja = temEmporio
     ? await db.product.findMany({
-        where: { archived_at: null, emporio: { is: { ...NAO_E_MAQUINA, archived_at: null } } },
+        where: { archived_at: null, emporio: { is: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO, archived_at: null } } },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       })
