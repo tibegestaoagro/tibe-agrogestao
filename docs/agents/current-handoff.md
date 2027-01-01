@@ -26,16 +26,14 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2027-01-01. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: tipo de produto pronto na branch `emporio-tipo-de-produto`, no fecho (nada foi à produção)
+### Agora: tipo de produto em produção desde 01/01/2027 17h43 (`9c58f2ec`)
 
-Desenho `specs/2027-01-01-emporio-tipo-de-produto-design.md` (Q704 a Q727) e plano `plans/2027-01-01-emporio-tipo-de-produto.md`, aprovados em 01/01. Dívida 5.88. O registro tarefa a tarefa está na pasta `.superpowers/`, só no desktop.
+Desenho `specs/2027-01-01-emporio-tipo-de-produto-design.md` (Q704 a Q727), dívida 5.88; o detalhe está em [historico/2027-01.md](historico/2027-01.md).
 
-- **O que entra:** o produto ganha o campo Tipo (Venda, Matéria-prima, Uso e consumo; o insumo virou Matéria-prima). O material de uso e consumo tem só quantidade: entra pela linha "Uso e consumo" da nota (campo "Material", opcional), sai por "Registrar uso" ou pela contagem, aparece na aba própria do Estoque, e a ficha mostra "Compras deste material". O gasto continua entrando no resultado na compra.
-- **Migração:** `20270101120000_emporio_tipo_de_produto` (um tipo, duas colunas, um índice, uma chave estrangeira e um `UPDATE` que leva o insumo para Matéria-prima). Em 01/01, às 11h10, a produção tinha zero insumos.
-- **Provado em 01/01:** suíte inteira, 306 suítes (a `m136` passou depois das figuras); `tsc`, `lint`, `check`, `textos-defasados` e `test:drift` limpos; juiz independente aprovado com 8 na segunda leitura, depois de três consertos; quatro roteiros de navegador com prova nos dois sentidos; Manual e figuras em dia.
-- **Roteiros em 01/01:** 110 em pistas, 108 verdes de primeira; os 2 vermelhos eram do próprio roteiro (texto antigo e dia 1 do mês), consertados e verdes sozinhos (83 e 134 conferências).
-- **Falta,** com autorização do usuário a cada passo: ensaio da migração com ROLLBACK, migração no Neon, merge e push. Depois do deploy, contar no Neon os produtos com `is_supply` verdadeiro e `kind` `venda` (esperado zero): um insumo marcado entre a migração e o deploy ficaria como Venda.
-- **Olho humano:** celular de verdade, tema escuro e a equipe da loja entrando com cada função. A chave "Registrar uso de material" nasce desmarcada para Vendedor e Administrativo.
+- **Próximo passo:** desenhar a avaliação de compra de máquina (material e respostas do Max em "Material de 29/12 ainda sem desenho"). Desenho e plano em Fable; avisar o usuário para trocar de modelo antes de executar.
+- **Da loja:** a chave "Registrar uso de material" nasce desmarcada para Vendedor e Administrativo; ligar para quem for usar.
+- **Olho humano:** celular de verdade, tema escuro e a equipe da loja entrando com cada função.
+- **Num rollback:** o código antigo funciona com as duas colunas novas; não apague.
 
 ### Em produção desde 01/01/2027 09h20 (`f39249df`)
 
@@ -44,7 +42,7 @@ As decisões de 31/12 (planos A, B e C, Q669 a Q693) e a reunião de 29/12 (Q694
 - **Sem resposta do usuário:** os blocos "Para o usuário decidir" das dívidas 5.85, 5.86 e 5.87.
 - **Não provado:** aparelho real, tema escuro, o QR Code real da NFS-e (falta uma amostra da Agromax) e o uso em produção com login.
 - **Sangria:** entra na hora nas 8 lojas; a loja que precisar da confirmação liga a chave no cadastro dela.
-- **Depois do tipo de produto:** a avaliação de compra de máquina; a onda 2 (arrumação interna, testes, roteiros e Manual); os 134 itens que pedem desenho; a mensagem para a Laiza (41 itens) e a lista de olho humano (41).
+- **Depois da avaliação de compra de máquina:** a onda 2 (arrumação interna, testes, roteiros e Manual); os 134 itens que pedem desenho; a mensagem para a Laiza (41 itens) e a lista de olho humano (41).
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem defeito). Usado em três fechos; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
 - **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (antes de um rollback, desfazer), e decidir sobre nomes de pessoas da cliente em documento público. **Olho humano:** celular real, tema escuro, impressão e o push do Financeiro.
@@ -65,6 +63,7 @@ Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); dívid
 
 | data | entrega | desenho (`docs/superpowers/specs/`) | dívida |
 |---|---|---|---|
+| 01/01 | Tipo de produto: Venda, Matéria-prima e Uso e consumo com estoque em quantidade (Q704 a Q727, `9c58f2ec`) | `2027-01-01-emporio-tipo-de-produto-design.md` | 5.88 |
 | 01/01 | Reunião de 29/12: Caixa por loja, sangria na hora com Desfazer, lojas da conta, categorias e cliente editado na venda (Q694 a Q703, `f39249df`) | `2026-12-31-emporio-reuniao-29-12-design.md` | 5.87 |
 | 31/12 | Decisões de 31/12, planos B e C: regras de dinheiro, maquininha com conta, XML original e NFS-e digitada (Q678 a Q693, `4948747e`) | `2026-12-31-emporio-decisoes-31-12-design.md` | 5.85, 5.86 |
 | 31/12 | Decisões de 31/12, plano A: quem vê o quê e textos (Q669 a Q677, `feafd43c`) | `2026-12-31-emporio-decisoes-31-12-design.md` | 5.84 |
