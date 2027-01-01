@@ -1,5 +1,4 @@
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
-import { NAO_E_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
@@ -154,10 +153,11 @@ export default async function FinanceiroPagarPage({
     const [regrasRes, produtosDb] = await Promise.all([
       listarRegrasVariaveisAction(db, user, { establishment_id: loja || undefined }),
       db.emporioProduct.findMany({
-        where: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO },
+        where: NAO_E_MAQUINA,
         select: {
           id: true,
           archived_at: true,
+          kind: true,
           product: { select: { name: true } },
           presentations: { where: { archived_at: null }, select: { id: true, name: true }, orderBy: { name: "asc" } },
         },
@@ -168,8 +168,12 @@ export default async function FinanceiroPagarPage({
       name: p.product.name,
       presentations: p.presentations,
       arquivado: !!p.archived_at,
+      deUso: p.kind === "uso_consumo",
     }));
-    const produtosAtivos = todosProdutos.filter((p) => !p.arquivado).map(({ arquivado: _a, ...p }) => p);
+    // Q713: o material sai só da escolha; os nomes são lidos de todos.
+    const produtosAtivos = todosProdutos
+      .filter((p) => !p.arquivado && !p.deUso)
+      .map(({ arquivado: _a, deUso: _u, ...p }) => p);
     // Q292: os nomes de apresentação distintos (sem caixa, acento e espaço), com em quantos produtos aparecem.
     const grupos = new Map<string, { grafias: Map<string, number>; produtos: Set<string> }>();
     for (const p of produtosAtivos) {

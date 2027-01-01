@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Select,
@@ -78,6 +78,7 @@ export function DadosComerciaisForm({
   const err = useErrosDeFormulario(ORDEM, "dados");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [atualizando, startTransition] = useTransition();
 
   const [brand, setBrand] = useState(produto.brand ?? "");
   const [fabricante, setFabricante] = useState(produto.manufacturer ?? "");
@@ -155,19 +156,23 @@ export function DadosComerciaisForm({
       return;
     }
     setOpen(false);
-    router.refresh();
+    // O painel só reabre com o produto relido, senão mostraria o de antes de salvar.
+    startTransition(() => router.refresh());
   }
 
   return (
     <FormSheet
-      trigger={<Button variant="outline" size="sm">Editar</Button>}
+      trigger={
+        <Button variant="outline" size="sm" disabled={atualizando}>
+          Editar
+        </Button>
+      }
       title="Dados comerciais"
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        // Os segmentos mudam por fora deste painel (cadastro e lote): relê ao abrir.
-        if (o) setMarcados(segmentosDoProduto);
-        else reiniciar();
+        // Relê ao abrir: salvar não passa por aqui, e os segmentos mudam por fora do painel.
+        if (o) reiniciar();
       }}
       onSubmit={submit}
       submitLabel="Salvar"
