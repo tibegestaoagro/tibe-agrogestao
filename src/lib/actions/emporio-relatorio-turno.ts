@@ -35,6 +35,8 @@ export type RelatorioTurno = {
   /** Documento Mestre 2b-2 (C18, aditivo): as entradas diretas do turno, fora do fiado recebido. */
   lancamentos_diretos: { forma: string; valor: number }[];
   sangrias: { em: string; valor: number; confirmada: boolean }[];
+  /** Q703: fora de `sangrias`; `em` é a hora da sangria. Os dois movimentos dela se anulam no esperado. */
+  sangrias_desfeitas: { em: string; valor: number }[];
   /** Onda 4 (C181, aditivo): o dinheiro que este turno passou para a gaveta de outro caixa, com a gaveta de destino. */
   gavetas_enviadas: { em: string; valor: number; gaveta: string }[];
   /** Onda 4 (C181, aditivo): o dinheiro que este turno recebeu de outra gaveta, com a gaveta de origem. */
@@ -75,7 +77,7 @@ const COM_LINHA: Partial<Record<CashMovementOrigin, "entrada" | "saida" | "ambas
   pagamento_despesa: "saida",
   pagamento_compra: "saida",
   estorno_baixa: "ambas",
-  sangria: "saida",
+  sangria: "ambas",
   reforco: "entrada",
   malote: "saida",
   conferencia: "ambas",
@@ -208,8 +210,9 @@ export async function lerRelatorioDoTurnoAction(
   }
 
   const sangrias = t.handovers
-    .filter((h) => h.kind === "sangria")
+    .filter((h) => h.kind === "sangria" && h.status !== "undone")
     .map((h) => ({ em: h.created_at, valor: h.amount, confirmada: h.status === "confirmed" }));
+  const sangrias_desfeitas = t.handovers.filter((h) => h.status === "undone").map((h) => ({ em: h.created_at, valor: h.amount }));
   const malote = t.handovers.find((h) => h.kind === "malote") ?? null;
 
   const encerrado = t.status === "closed";
@@ -240,6 +243,7 @@ export async function lerRelatorioDoTurnoAction(
     fiado_recebido,
     lancamentos_diretos,
     sangrias,
+    sangrias_desfeitas,
     gavetas_enviadas,
     gavetas_recebidas,
     ajustes_conferencia,
