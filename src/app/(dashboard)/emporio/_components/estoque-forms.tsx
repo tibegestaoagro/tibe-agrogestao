@@ -815,7 +815,11 @@ export function LimitesForm({ loja, produto }: { loja: LojaParaEstoque; produto:
         label={`Mínimo (${sufixo})`}
         id={err.idDe("min_qty")}
         error={err.erros.min_qty}
-        hint="Com saldo igual ou abaixo disso, o produto aparece em Precisa repor."
+        hint={
+          produto.usoEConsumo
+            ? "Com saldo igual ou abaixo disso, o material leva a marca Abaixo do mínimo no Estoque."
+            : "Com saldo igual ou abaixo disso, o produto aparece em Precisa repor."
+        }
       >
         {({ id, ...aria }) => (
           <MoneyInput
