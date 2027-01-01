@@ -26,36 +26,40 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2027-01-01. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: a reunião de 29/12 está em produção; o próximo é o desenho do tipo de produto
+### Agora: tipo de produto pronto na branch `emporio-tipo-de-produto`, no fecho (nada foi à produção)
 
-`main` publicada em `f39249df`, em produção desde 01/01/2027 09h20 (os quatro passos autorizados na conversa: ensaio da migração com ROLLBACK, migração no Neon, merge e push; deploy de Production com sucesso; `/docs/api` público já lista `emporio/product-categories` e `handovers/:id/undo`). O detalhe está em [historico/2027-01.md](historico/2027-01.md). O usuário respondeu em 31/12 a todas as decisões pendentes e pediu tudo implementado antes de 04/01 ("04/01 tem que estar o mais próximo do ideal"). Desenho: `specs/2026-12-31-emporio-decisoes-31-12-design.md` (Q669 a Q693), em três planos, os três publicados. O detalhe de cada um está no [historico/2026-12.md](historico/2026-12.md).
+Desenho `specs/2027-01-01-emporio-tipo-de-produto-design.md` (Q704 a Q727) e plano `plans/2027-01-01-emporio-tipo-de-produto.md`, aprovados em 01/01. Dívida 5.88. O registro tarefa a tarefa está na pasta `.superpowers/`, só no desktop.
 
-- **Planos B e C, publicados juntos (`4948747e`):** B são as regras de dinheiro (teto pelo total que sai, pedido de gaveta que vence com o caixa, Q693, margem com comissão, quadro igual à DRE, OFX em mês fechado, recálculo que respeita o cancelamento, devedor sem cadastro na cobrança); C é a maquininha com conta de recebimento, a troca da cópia pelo XML original, a NFS-e bipada que abre formulário e o acordo desfeito com detalhe (uma migração, duas colunas nulas). O que ficou para depois: dívidas 5.85 (B) e 5.86 (C), cada uma com um bloco "Para o usuário decidir", já apresentado a ele em 31/12 e ainda sem resposta. **Não provado:** aparelho real, tema escuro, o QR Code real da NFS-e (falta uma amostra da Agromax) e o uso em produção com login. As três branches das decisões foram apagadas em 31/12, com autorização. **Reunião de 29/12, publicada em 01/01 (`f39249df`):** desenho `specs/2026-12-31-emporio-reuniao-29-12-design.md` (Q694 a Q703), plano `plans/2026-12-31-emporio-reuniao-29-12.md`. Entrou: grupo "Financeiro" no menu; sangria e malote que entram na hora, com a chave de confirmação por loja (nasce desligada: as 8 lojas passaram a entrar a sangria na hora, e a loja que precisar da confirmação liga a chave no cadastro dela); "Passar para outra gaveta" como destino da sangria; botão Desfazer; o Caixa abre numa loja, com loja principal em Configurações; "Lojas desta conta" na conta bancária, e a projeção por loja segue a conta marcada só para ela; cadastro de categorias de produto; editar o cliente de dentro da venda e do orçamento. O que ficou para depois está na dívida 5.87, com um bloco "Para o usuário decidir" apresentado a ele em 01/01 e ainda sem resposta (a sangria confirmada não se desfaz; a aba Movimentos com loja escolhida só avisa; a aba "Financeiro" das Estatísticas). **Não provado:** aparelho real, tema escuro e o uso em produção com login. A branch `emporio-reuniao-29-12` foi apagada em 01/01, com autorização. **Depois:** o desenho do tipo de produto; a onda 2 (arrumação interna, testes, roteiros e Manual); os 134 itens que pedem desenho; a mensagem para a Laiza (41 itens) e a lista de olho humano (41). Olho humano do plano A: celular de verdade, tema escuro e a equipe da loja entrando com cada função.
+- **O que entra:** o produto ganha o campo Tipo (Venda, Matéria-prima, Uso e consumo; o insumo virou Matéria-prima). O material de uso e consumo tem só quantidade: entra pela linha "Uso e consumo" da nota (campo "Material", opcional), sai por "Registrar uso" ou pela contagem, aparece na aba própria do Estoque, e a ficha mostra "Compras deste material". O gasto continua entrando no resultado na compra.
+- **Migração:** `20270101120000_emporio_tipo_de_produto` (um tipo, duas colunas, um índice, uma chave estrangeira e um `UPDATE` que leva o insumo para Matéria-prima). Em 01/01, às 11h10, a produção tinha zero insumos.
+- **Provado em 01/01:** suíte inteira, 306 suítes (a `m136` passou depois das figuras); `tsc`, `lint`, `check`, `textos-defasados` e `test:drift` limpos; juiz independente aprovado com 8 na segunda leitura, depois de três consertos; quatro roteiros de navegador com prova nos dois sentidos; Manual e figuras em dia.
+- **Roteiros em 01/01:** 110 em pistas, 108 verdes de primeira; os 2 vermelhos eram do próprio roteiro (texto antigo e dia 1 do mês), consertados e verdes sozinhos (83 e 134 conferências).
+- **Falta,** com autorização do usuário a cada passo: ensaio da migração com ROLLBACK, migração no Neon, merge e push. Depois do deploy, contar no Neon os produtos com `is_supply` verdadeiro e `kind` `venda` (esperado zero): um insumo marcado entre a migração e o deploy ficaria como Venda.
+- **Olho humano:** celular de verdade, tema escuro e a equipe da loja entrando com cada função. A chave "Registrar uso de material" nasce desmarcada para Vendedor e Administrativo.
+
+### Em produção desde 01/01/2027 09h20 (`f39249df`)
+
+As decisões de 31/12 (planos A, B e C, Q669 a Q693) e a reunião de 29/12 (Q694 a Q703) estão publicadas; o detalhe está em [historico/2026-12.md](historico/2026-12.md) e [historico/2027-01.md](historico/2027-01.md). O usuário pediu: "04/01 tem que estar o mais próximo do ideal".
+
+- **Sem resposta do usuário:** os blocos "Para o usuário decidir" das dívidas 5.85, 5.86 e 5.87.
+- **Não provado:** aparelho real, tema escuro, o QR Code real da NFS-e (falta uma amostra da Agromax) e o uso em produção com login.
+- **Sangria:** entra na hora nas 8 lojas; a loja que precisar da confirmação liga a chave no cadastro dela.
+- **Depois do tipo de produto:** a avaliação de compra de máquina; a onda 2 (arrumação interna, testes, roteiros e Manual); os 134 itens que pedem desenho; a mensagem para a Laiza (41 itens) e a lista de olho humano (41).
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
-- **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
-  defeito). Usado em três fechos; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
-- **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (antes de um rollback, desfazer), e decidir
-  sobre nomes de pessoas da cliente em documento público. **Olho humano:** celular real, tema escuro, impressão e o push do Financeiro.
+- **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem defeito). Usado em três fechos; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
+- **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (antes de um rollback, desfazer), e decidir sobre nomes de pessoas da cliente em documento público. **Olho humano:** celular real, tema escuro, impressão e o push do Financeiro.
 
 ### Material de 29/12 ainda sem desenho
 
-Áudios e reunião entregues pelo usuário em 29/12 (pasta de ajustes do dia, fora do git). A reunião de 29/12 já tem desenho e código (ver Agora); o resto não tem desenho. **Decisão do usuário em 31/12:** depois de publicar os planos B e C, desenhar a reunião de 29/12 e o tipo de produto da Entrega B de 28/12 ("esse aqui acho importante"); a avaliação de compra de máquina fica para tratar em 01/01.
+Áudios e reunião entregues pelo usuário em 29/12 (pasta de ajustes do dia, fora do git). A reunião de 29/12 já tem desenho e código (ver Agora); o resto não tem desenho. **Decisão do usuário em 31/12:** depois de publicar os planos B e C, desenhar a reunião de 29/12 e o tipo de produto (os dois feitos); a avaliação de compra de máquina é a próxima.
 
-- **Avaliação de compra de máquina, respostas de 1 a 5:** as peças somam ao custo; por agora só o preço de custo (o
-  de venda fica para depois); pintura e mão de obra entram na conta; a lista de peças é aberta e cresce (pneus,
-  paralamas, capôs, radiador, volante, teto); o valor de cada peça não é fixo e vira histórico por marca, modelo e
-  ano. E existe produto que não se vende e mesmo assim soma estoque (peça de reforma). Pede desenho e plano próprios.
-- **Reunião de 29/12 (Caixa e Vender):** em produção desde 01/01 (ver Agora). Um erro visto na tela do usuário aos 11
-  minutos não aparece na gravação: não identificado.
-- **UX do Empório (frente futura, depois das ondas planejadas):** o Empório como sistema destacado do Tibé, com menos
-  rolagem e dados em guias, como pastas (referência: um print de abas sobre um cartão de lista).
+- **Avaliação de compra de máquina, respostas de 1 a 5:** as peças somam ao custo; por agora só o preço de custo (o de venda fica para depois); pintura e mão de obra entram na conta; a lista de peças é aberta e cresce (pneus, paralamas, capôs, radiador, volante, teto); o valor de cada peça não é fixo e vira histórico por marca, modelo e ano. E existe produto que não se vende e mesmo assim soma estoque (peça de reforma). Pede desenho e plano próprios.
+- **Reunião de 29/12 (Caixa e Vender):** em produção desde 01/01 (ver Agora). Um erro visto na tela do usuário aos 11 minutos não aparece na gravação: não identificado.
+- **UX do Empório (frente futura, depois das ondas planejadas):** o Empório como sistema destacado do Tibé, com menos rolagem e dados em guias, como pastas (referência: um print de abas sobre um cartão de lista).
 
 ### Reunião de 28/12: Entrega A em produção (`0c95f603`)
 
-Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); dívida 5.76. **Falta:** o usuário ou a Laiza
-criar o Igor como Fiscal na Equipe. Entrega B: tipo de produto (o produto por loja saiu dela, ver Agora); orçamentos reais viram histórico de
-venda, sem dinheiro nem estoque. A limpeza da conta (ficam clientes, orçamentos e produtos) só depois de o usuário
-fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
+Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); dívida 5.76. **Falta:** o usuário ou a Laiza criar o Igor como Fiscal na Equipe. Entrega B: tipo de produto (ver Agora); orçamentos reais viram histórico de venda, sem dinheiro nem estoque. A limpeza da conta (ficam clientes, orçamentos e produtos) só depois de o usuário fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 ### Entregas recentes, todas em produção
 
@@ -65,10 +69,8 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 | 31/12 | Decisões de 31/12, planos B e C: regras de dinheiro, maquininha com conta, XML original e NFS-e digitada (Q678 a Q693, `4948747e`) | `2026-12-31-emporio-decisoes-31-12-design.md` | 5.85, 5.86 |
 | 31/12 | Decisões de 31/12, plano A: quem vê o quê e textos (Q669 a Q677, `feafd43c`) | `2026-12-31-emporio-decisoes-31-12-design.md` | 5.84 |
 | 31/12 | Dívidas do Empório, faxina e onda 1 (Q661 a Q668, `72e2cd56`) | `2026-12-30-emporio-dividas-onda-1-design.md` | 5.83 |
-| 30/12 | Nota impressa em Compras e quatro dívidas (Q653 a Q660, `79212624`) | `2026-12-30-emporio-nota-manual-design.md` | 5.82 |
-| 30/12 | A pagar: o corte conta linhas (Q649 a Q652, `57a0c755`) | `2026-12-30-emporio-a-pagar-por-linha-design.md` | 5.81 |
-| 30/12, 29/12 | Segmento do produto (Q632 a Q637, `c3c05bd9`); produto por loja (Q638 a Q648, `c40a3537`) | `2026-12-29-emporio-ajustes-29-12-design.md`, seção 10; `2026-12-29-emporio-produto-por-loja-design.md` | 5.80, 5.79 |
-| 29/12 | Função Administrativo (Q624 a Q631, `ffdb256b`); busca, Fiado, cheques e troca (Q615 a Q623, `55091238`) | `2026-12-29-emporio-ajustes-29-12-design.md` | 5.77, 5.78 |
+
+As entregas de 29 e 30/12 (dívidas 5.77 a 5.82) estão em [historico/2026-12.md](historico/2026-12.md); a de busca, Fiado, cheques e troca (Q615 a Q623) é a `55091238`.
 
 **Não provado em produção (pede login):** importar e lançar a NFS-e real; pagar pela gerência; envio de foto de máquina
 e a miniatura (`?size=thumb` deve responder `image/webp`); câmera e HEIC em aparelho; o CT-e real da cliente.
@@ -88,7 +90,6 @@ vendedores; a nota só no papel pela chave (caminho B, Q507, §13 da spec de 14/
 
 ### Pendências do usuário no Empório
 
-- Responder aos blocos "Para o usuário decidir" das dívidas 5.85, 5.86 e 5.87.
 - CNPJs reais na spec do Documento Mestre, pública desde 01/12: decidir.
 - Trocar a cópia do FSist pelo XML original: desde 31/12 é pela tela (importar o XML da mesma chave em Notas recebidas); "Bipar nota" no Financeiro.
 - Central do Milho: taxas do cartão, vendas lançadas como fiado (1, 2 e 4), taxa de crédito à vista da LOJA MOC,

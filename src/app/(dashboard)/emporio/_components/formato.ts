@@ -1,4 +1,12 @@
 import { lerNumeroBr } from "@/lib/numero-br";
+import type { TipoDoProduto } from "@/lib/emporio/tipo-do-produto";
+
+/** Q710: a linha de apoio de cada tipo, na ordem em que as opções aparecem. */
+export const APOIO_DO_TIPO: Record<TipoDoProduto, string> = {
+  venda: "aparece no Vender",
+  materia_prima: "tem estoque e custo, não se vende",
+  uso_consumo: "material da loja: só quantidade, sem preço",
+};
 
 /** Rótulos do Meu Empório que mais de uma tela usa. Sem estado, vale em server e client. */
 

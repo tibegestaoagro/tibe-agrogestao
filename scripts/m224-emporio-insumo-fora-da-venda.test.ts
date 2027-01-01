@@ -76,7 +76,7 @@ async function main() {
         await C.definirPrecoAction(db, ator, { establishment_id: L1.id, presentation_id: ap.id, price: 10 * a.base_qty });
         aps.push(ap);
       }
-      if (insumo) await db.emporioProduct.update({ where: { id: p.id }, data: { is_supply: true } });
+      if (insumo) await db.emporioProduct.update({ where: { id: p.id }, data: { is_supply: true, kind: "materia_prima" } });
       await E.implantarEstoqueAction(db, ator, { establishment_id: L1.id, emporio_product_id: p.id, sealed: [], loose_qty: 100000, unit_cost: 4 });
       return { p, aps };
     }
@@ -112,7 +112,7 @@ async function main() {
     check(
       "o insumo: 422 em items, com a frase do insumo",
       !rInsumo.ok && rInsumo.status === 422 && rInsumo.code === "VALIDATION_ERROR" && rInsumo.field === "items" &&
-        rInsumo.message === `M224 Insumo ${stamp} é insumo e não se vende.`,
+        rInsumo.message === `M224 Insumo ${stamp} é matéria-prima e não se vende.`,
       j(rInsumo),
     );
 
@@ -124,7 +124,7 @@ async function main() {
       operation_key: chave("o"), establishment_id: L1.id, customer_id: cf, items: [item(P.p, unidade, 3)],
     });
     check("salva o orçamento antes da marca", orc.ok, j(orc));
-    await db.emporioProduct.update({ where: { id: P.p.id }, data: { is_supply: true } });
+    await db.emporioProduct.update({ where: { id: P.p.id }, data: { is_supply: true, kind: "materia_prima" } });
     const ed = await V.editarVendaAction(db, ator, v1.data.id, {
       operation_key: chave("ed"), customer_id: cf, items: [item(P.p, unidade, 3)], payments: pagto(30),
     });
@@ -132,7 +132,7 @@ async function main() {
     const nova = await vender([item(P.p, unidade, 1)], 10);
     check(
       "uma venda nova do mesmo item: 422 em items",
-      !nova.ok && nova.status === 422 && nova.field === "items" && nova.message === `M224 Produto ${stamp} é insumo e não se vende.`,
+      !nova.ok && nova.status === 422 && nova.field === "items" && nova.message === `M224 Produto ${stamp} é matéria-prima e não se vende.`,
       j(nova),
     );
 
@@ -163,7 +163,7 @@ async function main() {
 
     console.log("Seção 5: sem vendas e etiquetas");
     // Volta P a produto comum para ser o controle positivo.
-    await db.emporioProduct.update({ where: { id: P.p.id }, data: { is_supply: false } });
+    await db.emporioProduct.update({ where: { id: P.p.id }, data: { is_supply: false, kind: "venda" } });
     const hoje = new Date().toISOString().slice(0, 10);
     const sem: Dado[] = await R.produtosSemVendas(db, [{ id: L1.id, name: L1.name }], { from: "2020-01-01", to: "2020-01-31" }, hoje);
     check("controle: P aparece em sem vendas", sem.some((s) => s.emporio_product_id === P.p.id), j(sem.map((s) => s.name)));

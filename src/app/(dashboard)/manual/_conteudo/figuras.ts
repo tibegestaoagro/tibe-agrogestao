@@ -89,7 +89,7 @@ export const FIGURAS: Figura[] = [
     marcas: [
       { numero: 1, alvo: "o campo Função", texto: "Gerente geral, Gestor, Vendedor ou Caixa. A função vale para todas as lojas da pessoa." },
       { numero: 2, alvo: "o campo Lojas", texto: "Marque as lojas em que ela trabalha. Gestor, Vendedor e Caixa precisam de pelo menos uma." },
-      { numero: 3, alvo: "o campo Chaves, que só aparece para o Vendedor", texto: "Tudo começa desligado. Ligue só o que a pessoa merece." },
+      { numero: 3, alvo: "o campo Chaves, que aparece para o Vendedor e o Administrativo", texto: "Tudo começa desligado. Ligue só o que a pessoa merece." },
       { numero: 4, alvo: "o botão Cadastrar", texto: "Cria a pessoa, conta uma vaga da equipe do Empório e mostra a senha temporária uma vez." },
     ],
   },
@@ -129,6 +129,43 @@ export const FIGURAS: Figura[] = [
       { numero: 2, alvo: "a apresentação da saca fechada", texto: "Vende a embalagem lacrada inteira." },
       { numero: 3, alvo: "a apresentação a granel (Quilo, 1 kg)", texto: "Vende uma parte. A saca abre sozinha quando faltar avulso." },
       { numero: 4, alvo: "o botão Nova apresentação", texto: "Cria outra forma de vender." },
+    ],
+  },
+  {
+    id: "material-ficha",
+    pagina: "/emporio/produtos/[id]",
+    papel: "gestor",
+    legenda: "A ficha de um material de uso e consumo: o estoque da loja e o que foi comprado",
+    alt: "Ficha de um material com o cartão da loja, os botões Contar estoque e Registrar uso e o quadro Compras deste material",
+    marcas: [
+      { numero: 1, alvo: "o cartão da loja, na seção Estoque por loja", texto: "Quanto a loja tem guardado." },
+      { numero: 2, alvo: "o botão Registrar uso", texto: "Baixa do estoque o que foi gasto." },
+      { numero: 3, alvo: "o botão Contar estoque", texto: "Digite o que existe: o que faltar entra como uso." },
+      { numero: 4, alvo: "o quadro Compras deste material", texto: "As notas dos últimos 12 meses em que ele veio, e o total." },
+    ],
+  },
+  {
+    id: "estoque-uso-e-consumo",
+    pagina: "/emporio/estoque?aba=uso-e-consumo",
+    papel: "gestor",
+    legenda: "O saldo dos materiais, só em quantidade",
+    alt: "Tela Estoque na aba Uso e consumo, com produto, loja, saldo, mínimo e máximo",
+    marcas: [
+      { numero: 1, alvo: "a aba Uso e consumo", texto: "Só os materiais da loja." },
+      { numero: 2, alvo: "a coluna Saldo", texto: "Quantidade guardada, sem valor em dinheiro." },
+      { numero: 3, alvo: "a marca Abaixo do mínimo, num material", texto: "O que está acabando." },
+    ],
+  },
+  {
+    id: "nota-lancar-material",
+    pagina: "/emporio/compras/notas",
+    papel: "dono",
+    legenda: "Um item de Uso e consumo ligado a um material",
+    alt: "Painel de lançar a nota com um item de Uso e consumo: o destino, o Material e a Embalagem",
+    marcas: [
+      { numero: 1, alvo: "o destino Uso e consumo de um item", texto: "Só nele aparece o campo Material." },
+      { numero: 2, alvo: "o campo Material", texto: "Opcional. Com o material, a quantidade entra no estoque ao lançar." },
+      { numero: 3, alvo: "a lista Embalagem do item", texto: "Diz quantas unidades entram, quando vem em caixa ou pacote." },
     ],
   },
   {

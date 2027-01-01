@@ -21,6 +21,7 @@ import {
 } from "@/lib/emporio/estoque-a-custo";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO, SO_DE_VENDA } from "@/lib/emporio/tipo-do-produto";
 import { reaisBr } from "@/lib/numero-br";
 import { montarLinhasDeEstoque } from "@/lib/actions/emporio-estoque";
 import { apurarLinhasDoPeriodo } from "@/lib/actions/emporio-itens";
@@ -80,7 +81,7 @@ export async function produtosSemVendas(
     where: {
       establishment_id: { in: lojaIds },
       price: { not: null },
-      presentation: { archived_at: null, purchase_only: false, emporio_product: { ...NAO_E_MAQUINA, archived_at: null, is_supply: false } },
+      presentation: { archived_at: null, purchase_only: false, emporio_product: { ...NAO_E_MAQUINA, archived_at: null, ...SO_DE_VENDA } },
     },
     select: {
       establishment_id: true,
@@ -254,7 +255,7 @@ export async function lerEstoqueDoPeriodoAction(
   const cadastro =
     faltantes.length === 0
       ? []
-      : await db.emporioProduct.findMany({ where: { ...NAO_E_MAQUINA, id: { in: [...new Set(faltantes)] } }, select: { id: true, base_unit: true, product: { select: { name: true } } } });
+      : await db.emporioProduct.findMany({ where: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO, id: { in: [...new Set(faltantes)] } }, select: { id: true, base_unit: true, product: { select: { name: true } } } });
   const doCadastro = new Map(cadastro.map((p) => [p.id, p]));
   const nomeDaLoja = new Map(lojas.map((l) => [l.id, l.name]));
 

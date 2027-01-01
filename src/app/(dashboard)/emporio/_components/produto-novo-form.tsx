@@ -17,7 +17,6 @@ import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
-import { AjudaDaTela } from "./ajuda-da-tela";
 import { DICA_LOJAS, LojasDoProdutoCampo, RECUSA_SEM_LOJA, type LojaDoProduto } from "./lojas-do-produto-campo";
 import { SegmentosDoProdutoCampo } from "./segmentos-do-produto-campo";
 import {
@@ -25,7 +24,9 @@ import {
   rotuloCustoBase,
   UNIDADE_BASE_ROTULO,
   CONTEUDO_UNIDADES_POR_BASE,
+  APOIO_DO_TIPO,
 } from "./formato";
+import type { TipoDoProduto } from "@/lib/emporio/tipo-do-produto";
 
 /**
  * Os dois caminhos de criar produto no Empório. Cada um tem o seu painel, e os
@@ -46,11 +47,11 @@ export type EspecieParaForm = { id: string; label: string };
 const ORDEM_NOVO = [
   "name",
   "category_id",
+  "kind",
   "base_unit",
   "content_qty",
   "content_unit",
   "reference_cost",
-  "is_supply",
   "store_ids",
   "segment_ids",
   "brand",
@@ -60,8 +61,47 @@ const ORDEM_NOVO = [
 ] as const;
 type CampoNovo = (typeof ORDEM_NOVO)[number];
 
-export const TEXTO_INSUMO =
-  "Usado na produção ou no uso da loja. Não aparece no Vender, no orçamento nem nas etiquetas de preço.";
+/** Q710: o tipo, com a linha de apoio de cada opção. O `id` vai no grupo para a recusa poder focá-lo. */
+export function SeletorTipo({
+  id,
+  aria,
+  nomes,
+  valor,
+  onChange,
+}: {
+  id: string;
+  aria: object;
+  /** Descem da página server: o módulo do tipo não entra no navegador. */
+  nomes: Record<TipoDoProduto, string>;
+  valor: TipoDoProduto;
+  onChange: (v: TipoDoProduto) => void;
+}) {
+  return (
+    <div id={id} {...aria} role="radiogroup" aria-label="Tipo" tabIndex={-1} className="space-y-2">
+      {(Object.keys(APOIO_DO_TIPO) as TipoDoProduto[]).map((t) => (
+        <label
+          key={t}
+          className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2 ${
+            valor === t ? "border-primaria bg-superficie-afundada" : "border-borda bg-superficie"
+          }`}
+        >
+          <input
+            type="radio"
+            name={id}
+            value={t}
+            checked={valor === t}
+            onChange={() => onChange(t)}
+            className="mt-1 size-4 accent-primaria"
+          />
+          <span className="text-sm">
+            <span className="block font-medium text-texto">{nomes[t]}</span>
+            <span className="block text-texto-secundario">{APOIO_DO_TIPO[t]}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
 /** Unidades do produto que nasce na loja. A saca e o fardo pedem conteúdo (Q123). */
 const UNIDADES_NOVO = ["quilograma", "litro", "metro", "unidade", "saca", "fardo"];
@@ -140,7 +180,9 @@ export function ProdutoNovoForm({
   lojas,
   podeMudarLojas,
   segmentos,
+  nomesDoTipo,
 }: {
+  nomesDoTipo: Record<TipoDoProduto, string>;
   categorias: CategoriaParaForm[];
   especiesLista: EspecieParaForm[];
   lojas: LojaDoProduto[];
@@ -164,7 +206,9 @@ export function ProdutoNovoForm({
   const [especies, setEspecies] = useState<string[]>([]);
   const [maisDados, setMaisDados] = useState(false);
   const [custo, setCusto] = useState("");
-  const [insumo, setInsumo] = useState(false);
+  const [kind, setKind] = useState<TipoDoProduto>("venda");
+  // Q712: uso e consumo não tem preço, custo nem venda.
+  const deUso = kind === "uso_consumo";
   const [lojasDoProduto, setLojasDoProduto] = useState<string[] | null>(null);
   const [marcados, setMarcados] = useState<string[]>([]);
   const mostrarLojas = podeMudarLojas && lojas.length > 0;
@@ -188,7 +232,7 @@ export function ProdutoNovoForm({
     setEspecies([]);
     setMaisDados(false);
     setCusto("");
-    setInsumo(false);
+    setKind("venda");
     setLojasDoProduto(null);
     setMarcados([]);
     err.limparTudo();
@@ -199,7 +243,7 @@ export function ProdutoNovoForm({
     if (!name.trim()) novos.name = "Informe o nome do produto.";
     if (!categoria) novos.category_id = "Escolha a categoria.";
     if (!base) novos.base_unit = "Escolha a unidade-base: quilo, litro, metro, unidade, saca ou fardo.";
-    const c = lerOpcional(custo);
+    const c = deUso ? null : lerOpcional(custo);
     if (c === "invalido") novos.reference_cost = "Não consegui ler esse número.";
     // Só cobra o conteúdo quando o campo está na tela.
     const q = opcoesConteudo ? lerOpcional(conteudo) : null;
@@ -229,9 +273,9 @@ export function ProdutoNovoForm({
       brand: brand.trim() || null,
       manufacturer: fabricante.trim() || null,
       internal_code: codigo.trim() || null,
-      species: especies,
+      species: deUso ? [] : especies,
       reference_cost: c as number | null,
-      is_supply: insumo,
+      kind,
       ...(mostrarLojas ? { store_ids: lojasDoProduto } : {}),
       ...(escolhidos.length > 0 ? { segment_ids: escolhidos } : {}),
     });
@@ -300,6 +344,21 @@ export function ProdutoNovoForm({
         )}
       </Field>
 
+      <Field label="Tipo" id={err.idDe("kind")} error={err.erros.kind}>
+        {({ id, ...aria }) => (
+          <SeletorTipo
+            id={id}
+            aria={aria}
+            nomes={nomesDoTipo}
+            valor={kind}
+            onChange={(v) => {
+              setKind(v);
+              err.limparCampo("kind");
+            }}
+          />
+        )}
+      </Field>
+
       <Field
         label="Unidade-base"
         required
@@ -326,7 +385,7 @@ export function ProdutoNovoForm({
         )}
       </Field>
 
-      {conteudoObrigatorio && (
+      {conteudoObrigatorio && !deUso && (
         <p className="text-xs text-texto-secundario">
           {base === "saca"
             ? "Vai vender fracionado (kg ou gramas)? Cadastre em quilo e crie a saca como embalagem fechada."
@@ -381,7 +440,7 @@ export function ProdutoNovoForm({
               )}
             </Field>
           </div>
-          {conteudoObrigatorio && (
+          {conteudoObrigatorio && !deUso && (
             <p className="text-xs text-texto-secundario">
               A {base === "saca" ? "saca" : "fardo"} já nasce com a apresentação fechada (ex.: &ldquo;
               {base === "saca" ? "Saca" : "Fardo"} 10 kg&rdquo;). O conteúdo não muda depois: se errar, arquive o
@@ -391,46 +450,26 @@ export function ProdutoNovoForm({
         </>
       )}
 
-      <Field
-        label={base ? `${rotuloCustoBase(base)} (R$)` : "Custo de referência (R$)"}
-        hint="Pode ficar em branco por enquanto."
-        id={err.idDe("reference_cost")}
-        error={err.erros.reference_cost}
-      >
-        {({ id, ...aria }) => (
-          <MoneyInput
-            id={id}
-            {...aria}
-            value={custo}
-            onValueChange={(v) => {
-              setCusto(v);
-              err.limparCampo("reference_cost");
-            }}
-          />
-        )}
-      </Field>
-
-      <Field label="Insumo" id={err.idDe("is_supply")} error={err.erros.is_supply}>
-        {({ id, ...aria }) => (
-          <div className="flex items-center gap-2 text-sm text-texto-secundario">
-            <label className="flex items-center gap-2">
-              <input
-                id={id}
-                {...aria}
-                type="checkbox"
-                checked={insumo}
-                onChange={(e) => {
-                  setInsumo(e.target.checked);
-                  err.limparCampo("is_supply");
-                }}
-                className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
-              />
-              Insumo: não se vende
-            </label>
-            <AjudaDaTela rotulo="Sobre insumo">{TEXTO_INSUMO}</AjudaDaTela>
-          </div>
-        )}
-      </Field>
+      {!deUso && (
+        <Field
+          label={base ? `${rotuloCustoBase(base)} (R$)` : "Custo de referência (R$)"}
+          hint="Pode ficar em branco por enquanto."
+          id={err.idDe("reference_cost")}
+          error={err.erros.reference_cost}
+        >
+          {({ id, ...aria }) => (
+            <MoneyInput
+              id={id}
+              {...aria}
+              value={custo}
+              onValueChange={(v) => {
+                setCusto(v);
+                err.limparCampo("reference_cost");
+              }}
+            />
+          )}
+        </Field>
+      )}
 
       {mostrarLojas && (
         <Field label="Lojas deste produto" hint={DICA_LOJAS} id={err.idDe("store_ids")} error={err.erros.store_ids}>
@@ -530,20 +569,22 @@ export function ProdutoNovoForm({
               )}
             </Field>
 
-            <Field label="Espécie" id={err.idDe("species")} error={err.erros.species}>
-              {({ id, ...aria }) => (
-                <SeletorEspecies
-                  id={id}
-                  aria={aria}
-                  especies={especiesLista}
-                  valor={especies}
-                  onChange={(v) => {
-                    setEspecies(v);
-                    err.limparCampo("species");
-                  }}
-                />
-              )}
-            </Field>
+            {!deUso && (
+              <Field label="Espécie" id={err.idDe("species")} error={err.erros.species}>
+                {({ id, ...aria }) => (
+                  <SeletorEspecies
+                    id={id}
+                    aria={aria}
+                    especies={especiesLista}
+                    valor={especies}
+                    onChange={(v) => {
+                      setEspecies(v);
+                      err.limparCampo("species");
+                    }}
+                  />
+                )}
+              </Field>
+            )}
           </div>
         )}
       </div>

@@ -12,6 +12,7 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
 import { lerNumeroBr } from "@/lib/numero-br";
+import type { TipoDoProduto } from "@/lib/emporio/tipo-do-produto";
 import { CONTEUDO_UNIDADES_POR_BASE, UNIDADE_BASE_ROTULO } from "../../../_components/formato";
 
 /**
@@ -30,6 +31,12 @@ const ORDEM = [
 ] as const;
 type Campo = (typeof ORDEM)[number];
 
+const AVISO_DO_TIPO = {
+  venda: "",
+  materia_prima: " Nasce como matéria-prima e não aparece no Vender.",
+  uso_consumo: " Nasce como material de uso e consumo e não aparece no Vender.",
+};
+
 const UNIDADES = ["quilograma", "litro", "metro", "unidade", "saca", "fardo"];
 const COM_CONTEUDO = ["saca", "fardo"];
 
@@ -39,7 +46,7 @@ export function ProdutoRapidoForm({
   descricao,
   codigoDeBarras,
   categorias,
-  insumo,
+  tipo,
   aoCriar,
 }: {
   notaId: string;
@@ -48,8 +55,8 @@ export function ProdutoRapidoForm({
   /** O `cEAN` da nota: vira o código de barras da embalagem quando tem 8 ou 13 números. */
   codigoDeBarras: string | null;
   categorias: { id: string; name: string }[];
-  /** Criado a partir de Matéria-prima: nasce como Insumo (`is_supply`), fora do Vender. */
-  insumo: boolean;
+  /** Q716: vem do destino da linha que abriu o painel. */
+  tipo: TipoDoProduto;
   aoCriar: (produtoId: string, apresentacaoId: string | null) => void;
 }) {
   const router = useRouter();
@@ -67,6 +74,8 @@ export function ProdutoRapidoForm({
   const codigoInicial = codigoDeBarras && /^(\d{8}|\d{13})$/.test(codigoDeBarras) ? codigoDeBarras : "";
   const [embCodigo, setEmbCodigo] = useState(codigoInicial);
 
+  const doMaterial = tipo === "uso_consumo";
+  const titulo = doMaterial ? "Criar material" : "Criar produto";
   const opcoesCategoria = categorias.map((c) => ({ id: c.id, rotulo: c.name }));
   const exigeConteudo = COM_CONTEUDO.includes(base);
   const podeEmbalagem = base !== "" && !exigeConteudo;
@@ -86,7 +95,7 @@ export function ProdutoRapidoForm({
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
-    if (!nome.trim()) novos.name = "Informe o nome do produto.";
+    if (!nome.trim()) novos.name = `Informe o nome do ${doMaterial ? "material" : "produto"}.`;
     if (!categoria) novos.category_id = "Escolha a categoria.";
     if (!base) novos.base_unit = "Escolha a unidade-base: quilo, litro, metro, unidade, saca ou fardo.";
     const q = exigeConteudo ? lerNumeroBr(conteudo) : null;
@@ -115,7 +124,7 @@ export function ProdutoRapidoForm({
       name: nome.trim(),
       category_id: categoria,
       base_unit: base,
-      is_supply: insumo,
+      kind: tipo,
       ...(exigeConteudo ? { content_qty: q as number, content_unit: conteudoUnidade } : {}),
       presentation: usaEmbalagem
         ? { name: embNome.trim(), base_qty: qtdEmb as number, ...(embCodigo.trim() ? { barcode: embCodigo.trim() } : {}) }
@@ -136,13 +145,11 @@ export function ProdutoRapidoForm({
     <FormSheet
       trigger={
         <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-0">
-          Criar produto
+          {titulo}
         </Button>
       }
-      title="Criar produto"
-      description={`Para o item ${itemNumero} da nota. O produto fica ligado a ele e vale também para as próximas notas deste fornecedor.${
-        insumo ? " Nasce como insumo e não aparece no Vender." : ""
-      }`}
+      title={titulo}
+      description={`Para o item ${itemNumero} da nota. O ${doMaterial ? "material" : "produto"} fica ligado a ele e vale também para as próximas notas deste fornecedor.${AVISO_DO_TIPO[tipo]}`}
       open={open}
       onOpenChange={(o) => {
         setOpen(o);

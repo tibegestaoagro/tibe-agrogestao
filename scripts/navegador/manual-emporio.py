@@ -35,6 +35,8 @@
 # sessao: caixa vendedor.rodovia.demo.emporio@example.com
 # cenario: scripts/_cenario-emporio-centros-e-titulos.ts --nomes-do-manual
 # sessao: ct ct-dono@teste.local
+# sessao: mudono mu-dono@teste.local
+# sessao: mugestor mu-gestor@teste.local
 # cenario: scripts/_cenario-emporio-encontro-de-contas.ts --nomes-do-manual
 # sessao: ec ec-dono@teste.local
 # cenario: scripts/_cenario-emporio-juros-e-multa.ts --nomes-do-manual
@@ -401,10 +403,10 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
-    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C + FIGURAS_DA_7D + FIGURAS_DA_B3 + FIGURAS_DA_MAQ for f in FILTRO):
+    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C + FIGURAS_DA_7D + FIGURAS_DA_B3 + FIGURAS_DA_MAQ + FIGURAS_DA_MAT for f in FILTRO):
         # So as figuras da 4c-1b, da 4c-2, da 4c-3, da 6a, da 7c e da B3: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
         passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2, da 4c-3, da 6a, da 7c e da B3)")
-        entrar("mm" if all(f in FIGURAS_DA_MAQ for f in FILTRO) else "nb3dono" if all(f in FIGURAS_DA_B3 for f in FILTRO) else "ce" if all(f in FIGURAS_DA_7D for f in FILTRO) else "e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
+        entrar("mudono" if all(f in FIGURAS_DA_MAT for f in FILTRO) else "mm" if all(f in FIGURAS_DA_MAQ for f in FILTRO) else "nb3dono" if all(f in FIGURAS_DA_B3 for f in FILTRO) else "ce" if all(f in FIGURAS_DA_7D for f in FILTRO) else "e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
         ir("/emporio")
         js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
         if all(f in FIGURAS_DA_B3 for f in FILTRO):
@@ -744,7 +746,7 @@ figura("produto-novo", "gestor", "/emporio/produtos", [
     (2, "M.L('Unidade-base')", "o campo Unidade-base"),
     (3, "M.L('Quanto pesa ou quanto cabe em uma saca')", "o campo de conteudo da saca"),
     (4, "[M.L('Marca'), M.L('Código interno'), M.L('Espécie')]", "Marca, Codigo interno e Especie"),
-], estado=estado_produto_novo, hd=1100, hc=1500)
+], estado=estado_produto_novo, hd=1100, hc=1500, cantos={("celular", 2): 2, ("celular", 3): 2})
 
 figura("produto-apresentacoes", "gestor", lambda: "/emporio/produtos/" + id_do_produto("Milho em Grão"), [
     (1, "M.S('Apresentações')", "a secao Apresentacoes"),
@@ -2474,6 +2476,7 @@ figura("lancamento-direto", "dono", "/emporio/financeiro", [
 
 # Maquinas usadas: conta propria (mm-dono), montada por _cenario-manual-emporio.ts.
 FIGURAS_DA_MAQ = ["maquinas-lista", "maquina-ficha", "maquina-cadastrar"]
+FIGURAS_DA_MAT = ["material-ficha", "estoque-uso-e-consumo", "nota-lancar-material"]
 
 
 def url_do_trator():
@@ -2514,6 +2517,49 @@ figura("maquina-cadastrar", "mm", "/emporio/maquinas-usadas", [
     (2, opcao_de_entrada("Aguardando a nota"), "a opcao Aguardando a nota"),
     (3, opcao_de_entrada("Já era nossa"), "a opcao Ja era nossa"),
 ], estado=estado_maquina_nova, hd=1300, hc=1700)
+
+# Material de uso e consumo: conta propria (mu-dono e mu-gestor), montada por _cenario-manual-emporio.ts.
+MATERIAL_DO_MANUAL = "Papel toalha"
+
+CARTAO_DO_MATERIAL = "M.H('Estoque por loja').closest('section').querySelector('.grid > div')"
+figura("material-ficha", "mugestor", lambda: "/emporio/produtos/" + id_do_produto(MATERIAL_DO_MANUAL), [
+    (1, CARTAO_DO_MATERIAL, "o cartao da loja, na secao Estoque por loja"),
+    (2, "M.B('Registrar uso')", "o botao Registrar uso"),
+    (3, "M.B('Contar estoque')", "o botao Contar estoque"),
+    (4, "M.S('Compras deste material')", "o quadro Compras deste material"),
+], hd=1100, hc=1600, cantos={("celular", 2): 5})
+
+figura("estoque-uso-e-consumo", "mugestor", "/emporio/estoque?aba=uso-e-consumo", [
+    (1, "M.B('Uso e consumo')", "a aba Uso e consumo"),
+    (2, "M.TH('Saldo')", "a coluna Saldo"),
+    (3, "M.X('Abaixo do mínimo')", "a marca Abaixo do minimo"),
+], hd=700, hc=900)
+
+
+def pagina_da_9001():
+    ir("/emporio/compras/notas")
+    return "/emporio/compras/notas/" + id_da_nota_b3(9001)
+
+
+def estado_nota_lancar_material():
+    clicar("Lançar")
+    esperar(lambda: painel_aberto() and js("!!document.querySelector('[role=dialog] [aria-label=\"Destino do item 1\"]')"), 40)
+    time.sleep(0.8)
+    escolher_aria("Destino do item 1", "Uso e consumo")
+    js("(() => { const r = document.querySelector('[role=dialog] input[name=item-1-classe][value=tributado]'); if (r && !r.checked) r.click(); })()")
+    time.sleep(0.6)
+    # O vinculo aprendido na NF 9002 ja traz o material escolhido.
+    confere("nota-lancar-material: o material veio escolhido", js("!!document.querySelector('[role=dialog] [aria-label=\"Material do item 1: " + MATERIAL_DO_MANUAL + "\"]')"))
+    escolher_aria("Embalagem do item 1", "Fardo com 12")
+    time.sleep(0.8)
+    confere("nota-lancar-material: a entrada no estoque aparece", js("document.querySelector('[role=dialog]').innerText.includes('Entra no estoque: 36 un.')"))
+
+
+figura("nota-lancar-material", "mudono", pagina_da_9001, [
+    (1, "document.querySelector('[role=dialog] [aria-label=\"Destino do item 1\"]')", "o destino Uso e consumo de um item"),
+    (2, "document.querySelector('[role=dialog] button[data-produto-do-item=\"1\"]').parentElement", "o campo Material"),
+    (3, "document.querySelector('[role=dialog] [aria-label=\"Embalagem do item 1\"]')", "a lista Embalagem do item"),
+], estado=estado_nota_lancar_material, hd=1300, hc=2000)
 
 fim_das_figuras = None
 

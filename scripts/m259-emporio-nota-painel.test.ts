@@ -12,6 +12,7 @@ import {
   escolhasDoItem,
   itemDaRecusa,
   resumoDosItens,
+  trocaLadoDoProduto,
   usaProduto,
   type LinhaDoItem,
 } from "../src/app/(dashboard)/emporio/compras/notas/_components/nota-lancamento";
@@ -51,6 +52,25 @@ confere("aplicar a todos repete destino e classe e guarda o produto de cada um",
   produto: "p2",
   apresentacao: "caixa",
 });
+
+// Q714: material e produto que entra na compra não se cruzam; quem cruza perde o produto escolhido.
+const DE_FORA = ["", ...ESCOLHAS.filter((e) => e !== "uso_consumo")] as const;
+confere(
+  "entrar em Uso e consumo limpa o produto, de qualquer outro destino",
+  DE_FORA.filter((de) => !trocaLadoDoProduto(de, "uso_consumo")),
+  [],
+);
+confere(
+  "sair de Uso e consumo limpa o material, para qualquer outro destino",
+  DE_FORA.filter((para) => !trocaLadoDoProduto("uso_consumo", para)),
+  [],
+);
+confere("Uso e consumo para Uso e consumo não limpa o material", trocaLadoDoProduto("uso_consumo", "uso_consumo"), false);
+confere(
+  "do lado de fora, trocar de destino não limpa o produto",
+  DE_FORA.flatMap((de) => DE_FORA.filter((para) => trocaLadoDoProduto(de, para)).map((para) => `${de} > ${para}`)),
+  [],
+);
 
 // Q601 e Q603: o destino Prestação de serviço e a Bonificação só com motivo.
 confere("a ordem dos destinos", ESCOLHAS, ["uso_consumo", "materia_prima", "mercadoria", "servico", "outra_despesa", "bonificacao"]);

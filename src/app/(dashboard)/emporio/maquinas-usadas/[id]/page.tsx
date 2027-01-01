@@ -9,6 +9,7 @@ import { saldoDaLojaAction } from "@/lib/actions/emporio-estoque";
 import { chaveLojaProduto, lerCustosDasLojas } from "@/lib/emporio/custos-da-loja";
 import { INCLUDE_PRODUTO, lacradoEfetivo } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import { hojeEmBrasilia } from "@/lib/emporio/datas";
 import { formatarNumero } from "@/lib/emporio/numeracao";
 import { reaisBr } from "@/lib/numero-br";
@@ -282,7 +283,7 @@ async function lerOrigens(db: Db, m: MaquinaView) {
 /** As peças que podem ir para a máquina, com o saldo e o custo que o lançamento confere. */
 async function lerPecas(db: Db, user: Parameters<typeof saldoDaLojaAction>[1], lojaId: string): Promise<PecaDoEstoque[]> {
   const [produtos, saldo] = await Promise.all([
-    db.emporioProduct.findMany({ where: { ...NAO_E_MAQUINA, archived_at: null }, include: INCLUDE_PRODUTO }),
+    db.emporioProduct.findMany({ where: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO, archived_at: null }, include: INCLUDE_PRODUTO }),
     saldoDaLojaAction(db, user, lojaId),
   ]);
   // O custo médio cru, o mesmo de `lancarPeca`: o da linha de estoque some com saldo zerado.

@@ -986,32 +986,39 @@ model EmporioAuditLog {
   @@index([tenant_id, user_id, created_at])
 }
 
+/// Q710: o tipo do produto. `venda` se vende, `materia_prima` é o insumo, `uso_consumo` só se compra e se usa.
+enum EmporioProductKind {
+  venda
+  materia_prima
+  uso_consumo
+}
+
 model EmporioProduct {
-  id                 String    @id @default(cuid())
+  id                 String             @id @default(cuid())
   tenant_id          String
-  product_id         String    @unique
+  product_id         String             @unique
   /// Q50: a unidade-base do Empório, separada do `Product.unit` da fazenda.
   /// `quilograma`, `litro` ou `unidade` (ids de `src/lib/stock/units.ts`).
   base_unit          String
   /// Q51: criado aqui, e não trazido da fazenda. O Estoque da fazenda o
   /// esconde enquanto ele não tiver movimentação em propriedade.
-  created_in_emporio Boolean   @default(false)
+  created_in_emporio Boolean            @default(false)
   /// Q52: custo por unidade-base, digitado, até existir custo médio (F2a).
-  reference_cost     Decimal?  @db.Decimal(14, 4)
+  reference_cost     Decimal?           @db.Decimal(14, 4)
   /// Q57: nulo = automático (ligado quando há apresentação fechada e a
   /// granel). Só vira booleano quando alguém escolhe.
   track_sealed       Boolean?
-  track_lot          Boolean   @default(false)
-  track_expiry       Boolean   @default(false)
+  track_lot          Boolean            @default(false)
+  track_expiry       Boolean            @default(false)
   /// Q53: exceção do produto, vale em todas as lojas.
-  expense_pct        Decimal?  @db.Decimal(7, 2)
-  profit_pct         Decimal?  @db.Decimal(7, 2)
+  expense_pct        Decimal?           @db.Decimal(7, 2)
+  profit_pct         Decimal?           @db.Decimal(7, 2)
   /// Q123: quanto cabe em uma unidade-base ("saca de 10 kg"). Obrigatório em
   /// saca e fardo, opcional em unidade, nulo em quilo e litro. Fixo depois de
   /// criado, como a unidade-base (mudá-lo mudaria o sentido do estoque), exceto
   /// pela conversão para a unidade do conteúdo (Q320), que zera `content_qty` e
   /// `content_unit` e troca a `base_unit`.
-  content_qty        Decimal?  @db.Decimal(14, 3)
+  content_qty        Decimal?           @db.Decimal(14, 3)
   /// `quilograma`, `litro` ou `unidade` (esta só no fardo).
   content_unit       String?
   /// Q124: dados para distinguir produtos parecidos. A marca fica no `Product`.
@@ -1019,14 +1026,17 @@ model EmporioProduct {
   /// Único na conta quando preenchido (nulo não colide).
   internal_code      String?
   /// Ids de `EMPORIO_SPECIES` (cão, gato, bovino...), vários por produto.
-  species            String[]  @default([])
+  species            String[]           @default([])
   /// Q486: insumo, não se vende (Vender, orçamento, etiquetas, Sem vendas).
-  is_supply          Boolean   @default(false)
+  /// Q710: só se grava, junto com `kind` (verdadeiro fora de `venda`); quem decide lê `kind`.
+  is_supply          Boolean            @default(false)
   archived_at        DateTime?
   created_by_user_id String?
   updated_by_user_id String?
-  created_at         DateTime  @default(now())
-  updated_at         DateTime  @updatedAt
+  created_at         DateTime           @default(now())
+  updated_at         DateTime           @updatedAt
+  /// Q710: a única leitura do tipo.
+  kind               EmporioProductKind @default(venda)
 
   tenant                 Tenant                       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   product                Product                      @relation(fields: [product_id], references: [id], onDelete: Restrict)
@@ -1365,6 +1375,8 @@ model EmporioReceivedInvoiceItem {
   emporio_product EmporioProduct?        @relation(fields: [emporio_product_id], references: [id], onDelete: NoAction)
   presentation    ProductPresentation?   @relation(fields: [presentation_id], references: [id], onDelete: NoAction)
   cost_center     EmporioCostCenter?     @relation(fields: [cost_center_id], references: [id], onDelete: NoAction)
+  /// Q714: as entradas de estoque do material de uso e consumo desta linha.
+  stock_movements StockMovement[]
 
   @@unique([invoice_id, item_number])
   @@index([tenant_id])
@@ -3471,28 +3483,31 @@ model StockMovement {
   sale_return_id           String?
   /// F4a (Q97): a embalagem baixada pelo "Vendeu, Pagou" da venda.
   sale_variable_expense_id String?
+  /// Q714: o item de despesa da nota que deu entrada no material de uso e consumo.
+  received_invoice_item_id String?
 
   canceled_at     DateTime?
   canceled_reason String?
   created_at      DateTime  @default(now())
 
-  tenant                Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  product               Product                 @relation(fields: [product_id], references: [id], onDelete: Restrict)
-  property              Property?               @relation(fields: [property_id], references: [id], onDelete: Cascade)
-  establishment         Establishment?          @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
-  pasture               Pasture?                @relation(fields: [pasture_id], references: [id], onDelete: SetNull)
-  negotiation           Negotiation?            @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
-  recorded_by           User?                   @relation("StockRecordedBy", fields: [recorded_by_user_id], references: [id], onDelete: SetNull)
-  stay                  HerdStay?               @relation(fields: [stay_id], references: [id], onDelete: SetNull)
-  service_job           ServiceJob?             @relation(fields: [service_job_id], references: [id], onDelete: SetNull)
-  presentation          ProductPresentation?    @relation(fields: [presentation_id], references: [id], onDelete: Restrict)
-  purchase              EmporioPurchase?        @relation(fields: [purchase_id], references: [id], onDelete: Restrict)
-  transfer              StockTransfer?          @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
-  production            ProductionEntry?        @relation(fields: [production_id], references: [id], onDelete: Restrict)
-  sale                  EmporioSale?            @relation(fields: [sale_id], references: [id], onDelete: Restrict)
-  sale_return           EmporioSaleReturn?      @relation(fields: [sale_return_id], references: [id], onDelete: Restrict)
-  sale_variable_expense SaleVariableExpense?    @relation(fields: [sale_variable_expense_id], references: [id], onDelete: Restrict)
+  tenant                Tenant                      @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  product               Product                     @relation(fields: [product_id], references: [id], onDelete: Restrict)
+  property              Property?                   @relation(fields: [property_id], references: [id], onDelete: Cascade)
+  establishment         Establishment?              @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
+  pasture               Pasture?                    @relation(fields: [pasture_id], references: [id], onDelete: SetNull)
+  negotiation           Negotiation?                @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
+  recorded_by           User?                       @relation("StockRecordedBy", fields: [recorded_by_user_id], references: [id], onDelete: SetNull)
+  stay                  HerdStay?                   @relation(fields: [stay_id], references: [id], onDelete: SetNull)
+  service_job           ServiceJob?                 @relation(fields: [service_job_id], references: [id], onDelete: SetNull)
+  presentation          ProductPresentation?        @relation(fields: [presentation_id], references: [id], onDelete: Restrict)
+  purchase              EmporioPurchase?            @relation(fields: [purchase_id], references: [id], onDelete: Restrict)
+  transfer              StockTransfer?              @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
+  production            ProductionEntry?            @relation(fields: [production_id], references: [id], onDelete: Restrict)
+  sale                  EmporioSale?                @relation(fields: [sale_id], references: [id], onDelete: Restrict)
+  sale_return           EmporioSaleReturn?          @relation(fields: [sale_return_id], references: [id], onDelete: Restrict)
+  sale_variable_expense SaleVariableExpense?        @relation(fields: [sale_variable_expense_id], references: [id], onDelete: Restrict)
   used_machine_cost     EmporioUsedMachineCost?
+  received_invoice_item EmporioReceivedInvoiceItem? @relation(fields: [received_invoice_item_id], references: [id], onDelete: SetNull)
 
   @@index([tenant_id])
   @@index([tenant_id, product_id, property_id])
@@ -3504,6 +3519,7 @@ model StockMovement {
   /// Mesmo motivo do índice equivalente em `HerdMovement`: `getStockBalance`
   /// sempre filtra por movimentação não cancelada.
   @@index([tenant_id, canceled_at])
+  @@index([received_invoice_item_id])
 }
 
 model Pasture {

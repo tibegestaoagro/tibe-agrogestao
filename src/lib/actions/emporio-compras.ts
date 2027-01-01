@@ -16,7 +16,8 @@ import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { avisarFinanceiroDeContaLancada } from "@/lib/emporio/aviso-de-conta-lancada";
 import { ehInstanteFuturo, recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
-import { lerMaquinas, NAO_E_MAQUINA, recusaDeEntrada } from "@/lib/emporio/maquina";
+import { lerMaquinas, NAO_E_MAQUINA, recusaDeEntrada, type ActionFail } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO, recusaSeUsoEConsumo } from "@/lib/emporio/tipo-do-produto";
 import { baixasDoLancamento, previaDasVoltas, recusaDoDesfazer, type PreviaDoDesfazer } from "@/lib/emporio/desfazer-pagamento";
 import { estornarBaixasDoLancamentoNaTx } from "@/lib/actions/emporio-estornos";
 
@@ -274,7 +275,7 @@ export async function lerSaldosParaCompraAction(
     select: { id: true },
   });
   const produtos = await db.emporioProduct.findMany({
-    where: { ...NAO_E_MAQUINA, archived_at: null },
+    where: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO, archived_at: null },
     select: { id: true, product_id: true },
   });
   const custos = await lerCustosDasLojas(
@@ -502,9 +503,19 @@ export async function planejarCompra(
   }
 
   // Itens: produto, apresentação, quantidade na unidade-base.
-  const ids = [...new Set(input.items.map((i) => i?.emporio_product_id))];
+  const ids = [...new Set(input.items.map((i) => i?.emporio_product_id))].filter((x): x is string => typeof x === "string");
+  // Q713: material de uso e consumo entra pela nota ou pela contagem, nunca por compra.
+  const deUso = await recusaSeUsoEConsumo(db, ids, (nome) =>
+    fail(
+      "PRODUTO_DE_USO_E_CONSUMO",
+      `${nome} é material de uso e consumo e não entra por compra. Lance a nota com o destino Uso e consumo, ou acerte o estoque pela contagem.`,
+      422,
+      "items",
+    ) as ActionFail,
+  );
+  if (deUso) return deUso;
   const produtos = await db.emporioProduct.findMany({
-    where: { id: { in: ids.filter((x): x is string => typeof x === "string") } },
+    where: { id: { in: ids } },
     include: { presentations: true },
   });
   const porId = new Map<string, ProdutoDaCompra>(produtos.map((p) => [p.id, p]));

@@ -1,4 +1,5 @@
 import { lerLojasDosProdutos } from "@/lib/emporio/lojas-do-produto";
+import { SO_DE_VENDA } from "@/lib/emporio/tipo-do-produto";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { decToNum } from "@/lib/serialize";
 import { garantirConsumidorFinal } from "@/lib/actions/emporio-clientes";
@@ -14,7 +15,7 @@ import type { PrecosVenda, ProdutoVenda } from "./venda-estado";
 export async function carregarCatalogoDeVenda(
   db: TenantPrismaClient,
   lojaIds: string[],
-  /** Embalagens da venda ou do orçamento em edição: ficam, com o produto, mesmo sendo insumo ou só para compra. */
+  /** Embalagens da venda ou do orçamento em edição: ficam, com o produto, mesmo não sendo de venda ou sendo só para compra. */
   opts: { manter?: Set<string> } = {},
 ): Promise<{ produtos: ProdutoVenda[]; precos: PrecosVenda; consumidorFinal: { id: string; name: string } }> {
   // Conta nova ainda não tem o cliente fixo: garante antes de oferecê-lo.
@@ -24,7 +25,7 @@ export async function carregarCatalogoDeVenda(
     db.emporioProduct.findMany({
       where: {
         archived_at: null,
-        OR: [{ is_supply: false }, { presentations: { some: { id: { in: manter } } } }],
+        OR: [SO_DE_VENDA, { presentations: { some: { id: { in: manter } } } }],
       },
       select: {
         id: true,

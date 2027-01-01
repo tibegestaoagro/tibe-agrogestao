@@ -13,7 +13,8 @@ import { SegmentosDoProdutoForm } from "../../_components/segmentos-do-produto-f
 export type LinhaDeProduto = {
   id: string;
   name: string;
-  is_supply: boolean;
+  /** Nulo no produto de venda (Q713). */
+  selo_do_tipo: string | null;
   arquivado: boolean;
   brand: string | null;
   internal_code: string | null;
@@ -193,9 +194,9 @@ export function ProdutosTabela({
                   <Link href={`/emporio/produtos/${p.id}`} className="hover:underline">
                     {p.name}
                   </Link>
-                  {p.is_supply && (
+                  {p.selo_do_tipo && (
                     <Badge variant="gray" className="ml-2">
-                      Insumo
+                      {p.selo_do_tipo}
                     </Badge>
                   )}
                   {p.arquivado && (

@@ -1,4 +1,5 @@
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO, SO_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
@@ -28,7 +29,7 @@ import {
 import { CabecalhoDaTela } from "../../../_components/cabecalho-da-tela";
 import { numeroBr } from "../../../_components/formato";
 import { DescartarNotaForm, VoltarNotaBotao } from "../_components/nota-acoes";
-import { LancarNotaForm } from "../_components/lancar-nota-form";
+import { LancarNotaForm, type ProdutoParaNota } from "../_components/lancar-nota-form";
 import { AnotacaoDaNotaForm } from "../_components/anotacao-da-nota-form";
 import { CorrigirLancamentoForm } from "../_components/corrigir-lancamento-form";
 import { ROTULO_DA_ESCOLHA, destinoFixoDoDocumento, escolhaDoDestino } from "../_components/nota-lancamento";
@@ -76,7 +77,8 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
   // O que o painel de lançar precisa: as lojas da empresa da nota ao alcance de quem olha, o catálogo e as categorias.
   let painel: {
     lojas: { id: string; name: string }[];
-    produtos: { id: string; name: string; base_unit: string; apresentacoes: { id: string; name: string; base_qty: number }[] }[];
+    produtos: ProdutoParaNota[];
+    materiais: ProdutoParaNota[];
     categorias: { id: string; name: string }[];
     podeCriarProduto: boolean;
     podePagarNoAto: boolean;
@@ -96,9 +98,16 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
     // Máquina usada só entra aqui para receber a entrada dela: sem entrada viva e da loja da nota.
     const lojaDaNota = lojas.filter((l) => l.id === n.suggested_establishment_id);
     const lojasDaMaquina = (lojaDaNota.length > 0 ? lojaDaNota : lojas).map((l) => l.id);
-    const produtos = await db.emporioProduct.findMany({
+    const select = {
+      id: true,
+      base_unit: true,
+      product: { select: { name: true } },
+      presentations: { where: { archived_at: null }, select: { id: true, name: true, base_qty: true }, orderBy: { name: "asc" as const } },
+    };
+    const achados = db.emporioProduct.findMany({
       where: {
         archived_at: null,
+        ...NAO_E_USO_E_CONSUMO,
         OR: [
           NAO_E_MAQUINA,
           {
@@ -108,23 +117,25 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
           },
         ],
       },
-      select: {
-        id: true,
-        base_unit: true,
-        product: { select: { name: true } },
-        presentations: { where: { archived_at: null }, select: { id: true, name: true, base_qty: true }, orderBy: { name: "asc" } },
-      },
+      select,
     });
-    painel = {
-      lojas,
-      produtos: produtos
+    const [produtos, materiais] = await Promise.all([
+      achados,
+      db.emporioProduct.findMany({ where: { archived_at: null, ...SO_USO_E_CONSUMO }, select }),
+    ]);
+    const paraNota = (lista: typeof produtos): ProdutoParaNota[] =>
+      lista
         .map((p) => ({
           id: p.id,
           name: p.product.name,
           base_unit: p.base_unit,
           apresentacoes: p.presentations.map((a) => ({ id: a.id, name: a.name, base_qty: Number(a.base_qty) })),
         }))
-        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    painel = {
+      lojas,
+      produtos: paraNota(produtos),
+      materiais: paraNota(materiais),
       categorias,
       // Quem pode lançar a nota cria o produto pela nota (Q501): a rota própria confere a permissão de notas.
       podeCriarProduto: pode(papel, "notas"),
@@ -191,6 +202,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
                 nota={n}
                 lojas={painel.lojas}
                 produtos={painel.produtos}
+                materiais={painel.materiais}
                 categorias={painel.categorias}
                 podeCriarProduto={painel.podeCriarProduto}
                 podePagarNoAto={painel.podePagarNoAto}

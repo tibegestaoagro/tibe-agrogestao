@@ -1,7 +1,7 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { acharCompleta, documentoDaNota, ehUnico, recusaDeDesfazerDoFiscal, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
+import { acharCompleta, cancelarEntradasDeMaterialNaTx, documentoDaNota, ehUnico, recusaDeDesfazerDoFiscal, trechoDasEntradas, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
 import { AbortarCompra, algumaContaPaga, cancelarCompraNaTx } from "@/lib/actions/emporio-compras";
 import { estornarBaixasDoLancamentoNaTx } from "@/lib/actions/emporio-estornos";
 import { baixasDoLancamento, previaDasVoltas, recusaDoDesfazer, type PreviaDoDesfazer } from "@/lib/emporio/desfazer-pagamento";
@@ -124,7 +124,11 @@ async function recusaDoFiscalNaCorrecao(tx: TenantTransactionClient, ator: Ator,
 }
 
 /** Q557: o dinheiro que volta se o lançamento for corrigido agora. */
-export async function lerPreviaDaCorrecaoAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<PreviaDoDesfazer>> {
+export async function lerPreviaDaCorrecaoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+): Promise<ActionResult<PreviaDoDesfazer & { material_entries: number }>> {
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
   if (neg) return neg;
   const leitor = db as unknown as TenantTransactionClient;
@@ -135,7 +139,9 @@ export async function lerPreviaDaCorrecaoAction(db: TenantPrismaClient, ator: At
     const alheia = await recusaDoFiscalNaCorrecao(leitor, ator, gerado);
     if (alheia) return alheia;
   }
-  return ok(previaDasVoltas(await baixasDoLancamento(leitor, contasVivas(gerado).map((c) => c.id))));
+  const entradas = await db.stockMovement.count({ where: { received_invoice_item: { invoice_id: id }, canceled_at: null } });
+  const voltas = previaDasVoltas(await baixasDoLancamento(leitor, contasVivas(gerado).map((c) => c.id)));
+  return ok({ ...voltas, material_entries: entradas });
 }
 
 /** `refund_total` é o total que a tela mostrou (Q557): o pagamento feito no próprio lançamento volta junto. */
@@ -224,6 +230,7 @@ export async function desfazerLancamentoDaNotaAction(
         data: { status: "pendente", establishment_id: null, purchase_id: null, launched_at: null, launched_by_id: null },
       });
       if (r.count === 0) return recusar(NAO_LANCADA());
+      const saidas = await cancelarEntradasDeMaterialNaTx(tx as unknown as Parameters<typeof cancelarEntradasDeMaterialNaTx>[0], nota.id);
       await tx.emporioReceivedInvoiceEntry.deleteMany({ where: { invoice_id: nota.id } });
       // Os itens guardam as escolhas de propósito: é delas que o painel de lançar parte (`sugerirItens`).
       await registrarNoHistorico(tx, ator, {
@@ -231,7 +238,7 @@ export async function desfazerLancamentoDaNotaAction(
         establishment_id: nota.establishment?.id,
         target_type: "nota",
         target_id: nota.id,
-        summary: `Corrigiu o lançamento ${doc.do} ${doc.nome} de ${nota.supplier.name}: desfez o que ${doc.ele} gerou e voltou para pendente (chave ${formatarChave(nota.access_key)}${hash ? `, arquivo ${hash}` : ""}). Motivo: ${motivo}`,
+        summary: `Corrigiu o lançamento ${doc.do} ${doc.nome} de ${nota.supplier.name}: desfez o que ${doc.ele} gerou e voltou para pendente (chave ${formatarChave(nota.access_key)}${hash ? `, arquivo ${hash}` : ""})${trechoDasEntradas(saidas)}. Motivo: ${motivo}`,
       });
     });
   } catch (err) {

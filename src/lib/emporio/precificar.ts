@@ -136,8 +136,8 @@ export type OpcoesDePrecificacao = {
   original?: OriginalNaPrecificacao | null;
   /**
    * Os ids de embalagem que a venda ou o orçamento
-   * em edição já tinham: valem mesmo que o produto virasse insumo ou a embalagem, só para compra.
-   * Item novo de insumo ou de embalagem só para compra é recusado.
+   * em edição já tinham: valem mesmo que o produto deixasse de ser de venda ou a embalagem, só para compra.
+   * Item novo de produto que não é de venda ou de embalagem só para compra é recusado.
    */
   manter?: Set<string>;
 };
@@ -243,10 +243,13 @@ export async function precificarItens(
     if (!ap || ap.archived_at) {
       return fail("VALIDATION_ERROR", `Escolha uma apresentação ativa de "${nome}".`, 422, "items");
     }
-    // Insumo e embalagem só para compra não se vendem, salvo o item que a venda ou o orçamento em edição já tinha.
+    // Só o de venda se vende (Q713), e nunca a embalagem só para compra, salvo o item que a edição já tinha.
     const mantido = !!opts.manter && (opts.manter.has(ap.id));
     if (!mantido) {
-      if (produto.is_supply) return fail("VALIDATION_ERROR", `${nome} é insumo e não se vende.`, 422, "items");
+      if (produto.kind !== "venda") {
+        const tipo = produto.kind === "materia_prima" ? "matéria-prima" : "material de uso e consumo";
+        return fail("VALIDATION_ERROR", `${nome} é ${tipo} e não se vende.`, 422, "items");
+      }
       if (ap.purchase_only) {
         return fail("VALIDATION_ERROR", `A embalagem ${ap.name} de ${nome} é só para compra e não se vende.`, 422, "items");
       }

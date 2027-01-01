@@ -25,6 +25,8 @@ export function CorrigirLancamentoForm({ notaId }: { notaId: string }) {
   const [loading, setLoading] = useState(false);
   const [motivo, setMotivo] = useState("");
   const voltas = useVoltas(`/api/v1/emporio/received-invoices/${notaId}/undo-preview`);
+  // A prévia da nota traz, além do dinheiro, as entradas de material que saem (Q714).
+  const entradas = (voltas.previa as { material_entries?: number } | null)?.material_entries ?? 0;
 
   async function submit() {
     if (!motivo.trim()) {
@@ -79,6 +81,13 @@ export function CorrigirLancamentoForm({ notaId }: { notaId: string }) {
       tentativa={err.tentativa}
     >
       <DinheiroQueVolta {...voltas} />
+      {entradas > 0 && (
+        <p className="text-sm text-texto-secundario">
+          {entradas === 1
+            ? "1 entrada de material de uso e consumo sai do estoque."
+            : `${entradas} entradas de material de uso e consumo saem do estoque.`}
+        </p>
+      )}
       <Field label="Motivo" required id={err.idDe("reason")} error={err.erros.reason}>
         {({ id, ...aria }) => (
           <Input

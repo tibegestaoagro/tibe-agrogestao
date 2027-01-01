@@ -253,7 +253,7 @@ confere("o item 1 ficou com o produto", produto_do_item(1) == "Óleo hidráulico
 js("Array.from(" + item(2) + ".querySelectorAll('button')).find(b => b.innerText.trim() === 'Criar produto').click()")
 esperar(lambda: n_paineis() == 2, 30)
 time.sleep(1.0)
-confere("o painel avisa que nasce como insumo", "Nasce como insumo e não aparece no Vender." in painel(), painel()[:400])
+confere("o painel avisa que nasce como materia-prima", "Nasce como matéria-prima e não aparece no Vender." in painel(), painel()[:400])
 _CAMPO = "(() => { const d = " + _ULTIMO + "; const l = Array.from(d.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === %s); return l && document.getElementById(l.htmlFor); })()"
 for rotulo, opcao in (("Categoria", "Sementes"), ("Unidade-base", "Unidade")):
     _abrir_select(_CAMPO % repr(rotulo))
@@ -276,7 +276,7 @@ r = api("GET", "/api/v1/emporio/products?q=Embalagem%20vazia")
 dados = ((r or {}).get("body") or {}).get("data") or []
 if isinstance(dados, dict):
     dados = dados.get("items") or dados.get("products") or []
-confere("o produto criado e insumo", len(dados) == 1 and dados[0].get("is_supply") is True, dados[:1])
+confere("o produto criado e materia-prima", len(dados) == 1 and dados[0].get("kind") == "materia_prima" and dados[0].get("is_supply") is True, dados[:1])
 
 # --- 6 ---------------------------------------------------------------------------------
 passo("6. CT-e pelo mesmo Importar")

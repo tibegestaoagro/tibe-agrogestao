@@ -5,6 +5,7 @@ import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { lojasSemGestor } from "@/lib/actions/emporio-equipe";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { SO_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import { contarFormasLigadasDaLoja } from "@/lib/actions/emporio-formas-pagamento";
 
@@ -83,8 +84,11 @@ export async function primeirosPassosAction(
           establishment_id: loja.id,
           movement_type: "implantacao",
           canceled_at: null,
-          // A máquina "que já era nossa" também entra por implantação, e não é o estoque inicial da loja.
-          NOT: { product: { emporio: { is: { used_machine: { isNot: null } } } } },
+          // Fora do passo: a máquina "que já era nossa" e o material de uso e consumo, que não tem custo (Q720).
+          NOT: [
+            { product: { emporio: { is: { used_machine: { isNot: null } } } } },
+            { product: { emporio: { is: SO_USO_E_CONSUMO } } },
+          ],
         },
         select: { product_id: true, unit_cost: true },
       }),

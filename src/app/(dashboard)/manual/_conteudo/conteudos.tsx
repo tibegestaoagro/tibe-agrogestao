@@ -8,6 +8,7 @@ import {
   ParteDePreco,
   ParteDePrimeirosPassos,
   ParteDeProdutos,
+  ParteDeTipoDeProduto,
   ParteDeTransferencias,
 } from "./partes-tarefa-1";
 import {
@@ -41,6 +42,7 @@ export const CONTEUDOS: Record<string, () => ReactNode> = {
   configuracoes: ParteDeConfiguracoes,
   equipe: ParteDeEquipe,
   produtos: ParteDeProdutos,
+  "tipo-de-produto": ParteDeTipoDeProduto,
   preco: ParteDePreco,
   compras: ParteDeCompras,
   "notas-recebidas": ParteDeNotasRecebidas,

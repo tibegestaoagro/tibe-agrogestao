@@ -363,6 +363,46 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.88 Empório, tipo de produto (Q704 a Q727): o que ficou para depois
+
+Triados em 01/01/2027. Desenho `specs/2027-01-01-emporio-tipo-de-produto-design.md`, plano
+`plans/2027-01-01-emporio-tipo-de-produto.md`.
+
+- **Fora do escopo, por decisão do plano (D15):** tirar a coluna `is_supply` (hoje só gravada junto com `kind`);
+  transferência, produção e compra pela tela de Compras para uso e consumo; botão "Registrar entrada"; relatório de
+  consumo por período; Lista de compra para uso e consumo; converter produto que já teve compra.
+- **Troca de tipo no mesmo segundo de outra gravação:** o tipo é lido antes da transação ao criar embalagem, definir
+  preço, reativar regra de "Vendeu, Pagou", registrar uso, contar, registrar perda e dar estoque inicial. Uma venda já
+  precificada também pode passar. O conserto é reler em `recusaSeUnidadeMudou`. A nota já relê na transação.
+- **Mudar o tipo:**
+  - material levado de volta a Venda fica com as embalagens "só para compra";
+  - preço em embalagem arquivada só se apaga reativando a embalagem, e a composição própria não se apaga: nos dois
+    casos o produto não consegue virar Uso e consumo;
+  - produto com saldo em embalagem fechada é recusado com a frase de quem já teve venda, compra ou nota.
+- **Nota:**
+  - lançar o item sem material apaga o material lembrado daquele código do fornecedor;
+  - material que saiu da lista com o painel aberto não é marcado como faltando: a recusa vem do servidor;
+  - material contado em unidade, com 1,5 na nota, mostra "Entra no estoque: 1,5 un." e só é recusado ao lançar;
+  - uma recusa de classe em `items` apareceria no campo Material (hoje nenhum caminho chega nela).
+- **Lista de compra:** item antigo de loja ligado a produto que depois virou material abre "Registrar compra" com o
+  campo Produto vazio; a recusa certa aparece no rodapé ao enviar.
+- **Leituras:** "Compras deste material" corta os 12 meses em memória; a aba "Uso e consumo" do Estoque, em "Todas",
+  faz uma leitura por loja; na lista de Produtos, "Limpar busca" não aparece só com o filtro Tipo.
+- **Sem caso de suíte:** "Compras deste material" para o Gestor com duas lojas e para o Gestor sem loja.
+- **Não exercitado na tela:** o material fora de Transferências e dos componentes da produção, a aba "Uso e consumo"
+  vazia, a marca "Abaixo do mínimo" em "Todas", a chave nova para o Administrativo e o Gestor em "Compras deste
+  material". O "comprei" do WhatsApp com material usa a mesma recusa da tela, sem conversa de prova.
+- **De antes, visto no caminho:**
+  - "Vendeu, Pagou" não tem na tela como reativar uma regra arquivada (só pela API);
+  - conta só de Empório, na receita da Calculadora: "Adicionar à Lista de Compra" mostra "Perfil 'fazenda' não está
+    ativo para este tenant", porque `materiais-para-lista.tsx` busca `/api/v1/products`, que responde 403;
+  - na mesma tela, `calc-page.tsx` dá a mesma `key` a dois componentes, e o React acusa chave repetida;
+  - data de pagamento mandada à API só com o dia ("2026-12-31", sem hora) vale a meia-noite UTC, que em Brasília é o
+    dia anterior (`dataIso`, em `venda-schema.ts`). As telas mandam meio-dia de Brasília e não caem nisso.
+- **Roteiro `emporio-informacao-amarrada`, consertado em 01/01/2027:** no dia 1, os recebimentos de "ontem" caem no mês
+  passado. O roteiro agora espera os valores desse dia e abre o período de ontem ao fim do mês. O cenário gravava o
+  pagamento à meia-noite UTC (anteontem em Brasília), o que derrubaria também o dia 2; passou a meio-dia de Brasília.
+
 ### 5.87 Empório, reunião de 29/12 (Q694 a Q703): o que ficou para depois
 
 Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-reuniao-29-12-design.md`, plano
@@ -433,8 +473,7 @@ projeção e na posição dessa loja.
   quando a "Conta da loja" tem extrato importado ou forma de pagamento; o montar do zero para no depósito do cheque
   (a branch das pistas já tem esse conserto). O `scripts/_cenario-emporio-f4a.ts` cancela todo lançamento pendente do
   Empório na conta do seed e desmonta a demonstração.
-- **Roteiros que dependem do dia:** o `emporio-informacao-amarrada` reprova 16 conferências de 01 a 03 de cada mês
-  (os recebimentos e a conta paga do cenário caem no mês anterior); o conserto não é de uma linha. No
+- **Roteiros que dependem do dia:** o `emporio-informacao-amarrada` foi consertado em 01/01/2027 (ver 5.88). No
   `emporio-financeiro-casa`, o ramo que exige o cartão "a receber hoje" só roda em dia útil: em 01/01 (feriado) a
   prova foi por edição no cenário, desfeita.
 - **Pistas:** o primeiro roteiro de uma pista cai em segundos quando sobra vivo o processo do navegador de testes da
@@ -662,8 +701,7 @@ Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-decisoes-31-12-design.m
 - **Roteiro `manual-emporio`:** `preparar()` usa a chave fixa `manual-emporio-fiado-vencido`. Num banco em que outra rodada
   já quitou essa venda, ela não é recriada e a figura `financeiro-cobranca` reprova.
 - **Roteiro `emporio-informacao-amarrada` depende do dia.** O último dia do mês foi consertado em 31/12 (a conta de amanhã
-  sai do previsto do mês). No dia 01, o pago e o recebido de ontem saem de "Este mês" e os cartões esperados mudam (visto
-  por leitura, não rodado).
+  sai do previsto do mês), e o dia 01 em 01/01/2027 (ver 5.88).
 - **Olho humano:** celular de verdade, tema escuro, os 390 px do C37 e do C40, e a folha A4.
 
 ### 5.82 Empório, nota impressa em Compras e quatro dívidas (Q653 a Q660): o que ficou para depois

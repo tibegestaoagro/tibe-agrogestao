@@ -3,6 +3,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { delegates } from "@/lib/prisma-delegates";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { NAO_E_MAQUINA, recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO, SO_USO_E_CONSUMO, type TipoDoProduto } from "@/lib/emporio/tipo-do-produto";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir, recusarCaixa } from "@/lib/emporio/papel";
@@ -42,6 +43,8 @@ import {
 
 type Tx = Prisma.TransactionClient;
 type EstadoEmbalagem = "lacrado" | "avulso";
+/** Q720: `com_valor` (padrão) é venda e matéria-prima; o uso e consumo é uma vista à parte. */
+export type TipoDeEstoque = "com_valor" | "uso_consumo";
 
 export const MOTIVOS_DE_PERDA = ["vencido", "avaria", "furto", "consumo_proprio", "outro"] as const;
 type MotivoDePerda = (typeof MOTIVOS_DE_PERDA)[number];
@@ -81,6 +84,7 @@ export type StockLine = {
   establishment_name: string;
   emporio_product_id: string;
   product_name: string;
+  kind: TipoDoProduto;
   base_unit: string;
   total_qty: number;
   /** O mesmo valor de `total_qty`: o saldo atual na loja. */
@@ -109,6 +113,7 @@ export type StockLine = {
 export type ConsolidatedLine = {
   emporio_product_id: string;
   product_name: string;
+  kind: TipoDoProduto;
   base_unit: string;
   total_qty: number;
   loose_qty: number;
@@ -269,20 +274,24 @@ export function tamanhosFechados(p: Pick<ProdutoRow, "presentations">): TamanhoF
 }
 
 /**
- * Monta as linhas de saldo de cada loja para os produtos pedidos (todos menos as
- * máquinas usadas, se não houver filtro). Produto arquivado só aparece com saldo diferente de zero, ou
+ * Monta as linhas de saldo de cada loja para os produtos pedidos (sem filtro: todos menos as máquinas
+ * usadas e o uso e consumo, que só vem com `tipo`, Q720). Produto arquivado só aparece com saldo diferente de zero, ou
  * quando foi pedido pelo id. Loja fora das lojas do produto só vem com total, avulso ou lacrado (Q640, Q641);
  * `todosOsPares` é para quem precisa da linha mesmo zerada (`saldoAtual` e o resultado do estoque).
  */
 export async function montarLinhasDeEstoque(
   c: Tx,
   lojas: Loja[],
-  opts: { emporio_product_id?: string; todosOsPares?: boolean; segment_id?: string } = {},
+  opts: { emporio_product_id?: string; todosOsPares?: boolean; segment_id?: string; tipo?: TipoDeEstoque } = {},
 ): Promise<StockLine[]> {
   const produtos: ProdutoRow[] = await c.emporioProduct.findMany({
     where: opts.emporio_product_id
       ? { id: opts.emporio_product_id }
-      : { ...NAO_E_MAQUINA, ...(opts.segment_id ? temSegmentoWhere(opts.segment_id) : {}) },
+      : {
+          ...NAO_E_MAQUINA,
+          ...(opts.tipo === "uso_consumo" ? SO_USO_E_CONSUMO : NAO_E_USO_E_CONSUMO),
+          ...(opts.segment_id ? temSegmentoWhere(opts.segment_id) : {}),
+        },
     include: INCLUDE_PRODUTO,
   });
   if (produtos.length === 0 || lojas.length === 0) return [];
@@ -400,28 +409,31 @@ export async function montarLinhasDeEstoque(
         (custo.saldo_empresa ?? custo.saldo) > 0 && custo.custo_medio !== null ? arred4(custo.custo_medio) : null;
       const situacao = situacaoDoEstoque(custo.saldo, custoMedioDaLinha);
       const valorCent = valorDoEstoqueCent(custo.saldo, custoMedioDaLinha, situacao);
+      // Q720: o uso e consumo só tem quantidade: sem custo, sem valor e fora dos contadores.
+      const soQuantidade = p.kind === "uso_consumo";
       linhas.push({
         stock_balance: custo.saldo,
-        suggested_cost: novos.suggested_cost,
-        suggested_cost_source: novos.suggested_cost_source,
+        suggested_cost: soQuantidade ? null : novos.suggested_cost,
+        suggested_cost_source: soQuantidade ? null : novos.suggested_cost_source,
         establishment_id: loja.id,
         establishment_name: loja.name,
         emporio_product_id: p.id,
         product_name: p.product.name,
+        kind: p.kind,
         base_unit: p.base_unit,
         total_qty: custo.saldo,
         loose_qty: arred3(solto),
         sealed: lacrado,
-        average_cost: custoMedioDaLinha,
-        estimated: custo.estimado,
+        average_cost: soQuantidade ? null : custoMedioDaLinha,
+        estimated: soQuantidade ? false : custo.estimado,
         min_qty: min,
         max_qty: max,
         needs_restock: !foraDasLojas && min !== null && custo.saldo <= min,
         suggested_qty: foraDasLojas || max === null ? null : Math.max(0, arred3(max - (custo.saldo + pendente))),
         outside_product_stores: foraDasLojas,
-        stock_value: valorCent === null ? null : valorCent / 100,
-        no_cost_stores: situacao === "custo_ausente" ? 1 : 0,
-        negative_stores: situacao === "negativo" ? 1 : 0,
+        stock_value: soQuantidade || valorCent === null ? null : valorCent / 100,
+        no_cost_stores: !soQuantidade && situacao === "custo_ausente" ? 1 : 0,
+        negative_stores: !soQuantidade && situacao === "negativo" ? 1 : 0,
       });
     }
   }
@@ -465,6 +477,7 @@ function consolidar(linhas: StockLine[]): ConsolidatedLine[] {
     saida.push({
       emporio_product_id: lista[0].emporio_product_id,
       product_name: lista[0].product_name,
+      kind: lista[0].kind,
       base_unit: lista[0].base_unit,
       total_qty: arred3(lista.reduce((s, l) => s + l.total_qty, 0)),
       loose_qty: arred3(lista.reduce((s, l) => s + l.loose_qty, 0)),
@@ -549,14 +562,14 @@ export async function saldoDaLojaAction(
   db: TenantPrismaClient,
   ator: Ator,
   establishment_id: string,
-  opts: { segment_id?: string } = {},
+  opts: { segment_id?: string; tipo?: TipoDeEstoque } = {},
 ): Promise<ActionResult<StockLine[]>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "ver o estoque");
   if (foraDoCaixa) return foraDoCaixa;
   // Q128: o Gestor lê o estoque de qualquer loja.
   const loja = await acharLoja(db, ator, establishment_id, true);
   if (!loja.ok) return loja;
-  return ok(await montarLinhasDeEstoque(delegates(db), [loja.data], { segment_id: opts.segment_id }));
+  return ok(await montarLinhasDeEstoque(delegates(db), [loja.data], { segment_id: opts.segment_id, tipo: opts.tipo }));
 }
 
 export async function saldoDoProdutoAction(
@@ -579,6 +592,7 @@ export async function saldoDoProdutoAction(
     consolidated: consolidated ?? {
       emporio_product_id,
       product_name: p.data.product.name,
+      kind: p.data.kind,
       base_unit: p.data.base_unit,
       total_qty: 0,
       loose_qty: 0,
@@ -595,13 +609,13 @@ export async function saldoDoProdutoAction(
 export async function estoqueConsolidadoAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { segment_id?: string; so_lojas_do_ator?: boolean } = {},
+  opts: { segment_id?: string; so_lojas_do_ator?: boolean; tipo?: TipoDeEstoque } = {},
 ): Promise<ActionResult<ConsolidatedLine[]>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "ver o estoque");
   if (foraDoCaixa) return foraDoCaixa;
   // Com valor na tela soma só as lojas da pessoa, como Estatísticas: o Gestor vê estoque alheio (Q128), não resultado.
   const lojas = await lojasVisiveis(db, ator, false, !opts.so_lojas_do_ator);
-  const linhas = await montarLinhasDeEstoque(delegates(db), lojas, { segment_id: opts.segment_id });
+  const linhas = await montarLinhasDeEstoque(delegates(db), lojas, { segment_id: opts.segment_id, tipo: opts.tipo });
   return ok(consolidar(linhas));
 }
 
@@ -873,12 +887,14 @@ export async function implantarEstoqueAction(
   if (sealed.data.length === 0 && solto.data === 0) {
     return fail("VALIDATION_ERROR", "Informe a quantidade do estoque inicial.", 422, "loose_qty");
   }
-  if (input.unit_cost != null && (!numero(input.unit_cost) || input.unit_cost < 0)) {
+  // Q726: o material de uso e consumo não tem custo, venha o que vier.
+  const semCusto = p.kind === "uso_consumo";
+  if (!semCusto && input.unit_cost != null && (!numero(input.unit_cost) || input.unit_cost < 0)) {
     return fail("VALIDATION_ERROR", "O custo não pode ser negativo.", 422, "unit_cost");
   }
 
   const tracked = lacradoEfetivo(p);
-  const custo = input.unit_cost ?? null;
+  const custo = semCusto ? null : (input.unit_cost ?? null);
   const agora = new Date();
 
   let unidadeMudou: ActionResult<never> | null = null;
@@ -1009,6 +1025,7 @@ export async function registrarContagemAction(
     const tamanhos = tamanhosDe(p);
     const atuais = saldosPorEstado(movs, tamanhos);
     const dados: Prisma.StockMovementCreateManyInput[] = [];
+    const ajustes: { lacrado: boolean; antes: number; depois: number }[] = [];
 
     // Q323: a contagem de um tamanho acerta o saldo do tamanho inteiro, qualquer que seja a apresentação citada.
     const alvo: { chave: string; fisico: number; estado: EstadoEmbalagem | null; presentation_id: string | null }[] = [
@@ -1024,6 +1041,22 @@ export async function registrarContagemAction(
       const antes = atuais.get(a.chave) ?? 0;
       const diferenca = arred3(a.fisico - antes);
       if (diferenca === 0) continue;
+      ajustes.push({ lacrado: a.estado === "lacrado", antes, depois: a.fisico });
+      // Q718: o que falta no material foi usado, não é acerto de estoque.
+      if (p.kind === "uso_consumo" && diferenca < 0) {
+        dados.push(
+          scoped({
+            product_id: p.product_id,
+            establishment_id: loja.data.id,
+            movement_type: "utilizacao" as const,
+            quantity: Math.abs(diferenca),
+            occurred_at: agora,
+            notes: `Contagem: ${motivo}`,
+            recorded_by_user_id: ator.id,
+          }),
+        );
+        continue;
+      }
       dados.push(
         scoped({
           product_id: p.product_id,
@@ -1048,10 +1081,10 @@ export async function registrarContagemAction(
         target_type: "produto",
         target_id: p.id,
         summary: `Contou ${p.product.name} na ${loja.data.name} e ajustou o estoque: ${motivo}`,
-        changes: dados.map((d) => ({
-          campo: d.package_state === "lacrado" ? "Saldo lacrado" : "Saldo",
-          antes: descreverQuantidade(Number(d.previous_balance), p.base_unit),
-          depois: descreverQuantidade(Number(d.corrected_balance), p.base_unit),
+        changes: ajustes.map((a) => ({
+          campo: a.lacrado ? "Saldo lacrado" : "Saldo",
+          antes: descreverQuantidade(a.antes, p.base_unit),
+          depois: descreverQuantidade(a.depois, p.base_unit),
         })),
       });
     }
@@ -1087,6 +1120,10 @@ export async function registrarPerdaAction(
   const p = produto.data;
   const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
   if (ehMaquina) return ehMaquina;
+  // Q719: a perda lançaria de novo no resultado um gasto que já entrou na compra.
+  if (p.kind === "uso_consumo") {
+    return fail("PRODUTO_DE_USO_E_CONSUMO", `${p.product.name} é material de uso e consumo: use Registrar uso.`, 422, "emporio_product_id");
+  }
   const telaVelha = conferirUnidadeDaTela(p, input.base_unit);
   if (telaVelha) return telaVelha;
 
@@ -1142,6 +1179,96 @@ export async function registrarPerdaAction(
     return fail(
       "INSUFFICIENT_STOCK",
       `Saldo insuficiente para essa perda: há ${descreverQuantidade(recusa.saldo, p.base_unit)} e a perda é de ${descreverQuantidade(base, p.base_unit)}.`,
+      409,
+      "quantity",
+    );
+  }
+  return saldoAtual(db, loja.data, p.id);
+}
+
+export type UsoInput = {
+  establishment_id: string;
+  emporio_product_id: string;
+  /** Na unidade-base do produto. */
+  quantity: number;
+  notes?: string | null;
+  /** A unidade em que a tela montou a quantidade; se o produto já mudou, 409 UNIT_CHANGED. */
+  base_unit?: string;
+};
+
+/** Q717: a baixa do material de uso e consumo. Sem custo: o gasto já entrou na compra (Q707). */
+export async function registrarUsoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: UsoInput,
+): Promise<ActionResult<StockLine>> {
+  const neg = await exigir(db, ator, "chave:registrar_uso", "registrar uso de material");
+  if (neg) return neg;
+  const loja = await acharLojaParaEscrita(db, ator, input?.establishment_id);
+  if (!loja.ok) return loja;
+  const produto = await acharProduto(db, input?.emporio_product_id);
+  if (!produto.ok) return produto;
+  const p = produto.data;
+  const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
+  if (p.kind !== "uso_consumo") {
+    return fail(
+      "NAO_E_USO_E_CONSUMO",
+      "Registrar uso é só para material de uso e consumo. Para este produto, use Registrar perda.",
+      422,
+      "emporio_product_id",
+    );
+  }
+  const telaVelha = conferirUnidadeDaTela(p, input.base_unit);
+  if (telaVelha) return telaVelha;
+
+  if (!numero(input.quantity) || arred3(input.quantity) <= 0) {
+    return fail("VALIDATION_ERROR", "A quantidade deve ser maior que zero.", 422, "quantity");
+  }
+  if (p.base_unit === "unidade" && !Number.isInteger(input.quantity)) {
+    return fail("VALIDATION_ERROR", "Material contado por unidade só aceita quantidade inteira.", 422, "quantity");
+  }
+  const quantidade = arred3(input.quantity);
+  if (input.notes != null && typeof input.notes !== "string") {
+    return fail("VALIDATION_ERROR", "Informe a observação como texto.", 422, "notes");
+  }
+  const observacao = input.notes?.trim() || null;
+  if (observacao && observacao.length > 200) {
+    return fail("VALIDATION_ERROR", "A observação pode ter até 200 caracteres.", 422, "notes");
+  }
+
+  let unidadeMudou: ActionResult<never> | null = null;
+  const recusa = await runSerializableTenantTransaction(db, async (tx) => {
+    unidadeMudou = await recusaSeUnidadeMudou(tx, [{ id: p.id, nome: p.product.name, base_unit: p.base_unit }]);
+    if (unidadeMudou) return null;
+    const movs = await lerMovimentos(tx, [loja.data.id], [p.product_id]);
+    const saldo = arred3(movs.reduce((soma, m) => soma + deltaDaLoja(m), 0));
+    if (quantidade > saldo && !loja.data.allow_negative_stock) return { saldo };
+    await tx.stockMovement.create({
+      data: scoped({
+        product_id: p.product_id,
+        establishment_id: loja.data.id,
+        movement_type: "utilizacao" as const,
+        quantity: quantidade,
+        occurred_at: new Date(),
+        notes: observacao,
+        recorded_by_user_id: ator.id,
+      }),
+    });
+    await registrarNoHistorico(tx, ator, {
+      action: "estoque.uso",
+      establishment_id: loja.data.id,
+      target_type: "produto",
+      target_id: p.id,
+      summary: `Registrou uso de ${descreverQuantidade(quantidade, p.base_unit)} de ${p.product.name} na ${loja.data.name}${observacao ? `: ${observacao}` : ""}`,
+    });
+    return null;
+  });
+  if (unidadeMudou) return unidadeMudou;
+  if (recusa) {
+    return fail(
+      "INSUFFICIENT_STOCK",
+      `Saldo insuficiente para esse uso: há ${descreverQuantidade(recusa.saldo, p.base_unit)} e o uso é de ${descreverQuantidade(quantidade, p.base_unit)}.`,
       409,
       "quantity",
     );
@@ -1245,6 +1372,10 @@ export async function encaminharParaListaAction(
   const p = produto.data;
   const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
   if (ehMaquina) return ehMaquina;
+  // Q727: o "comprei" da Lista cria uma compra, e a compra recusa o uso e consumo.
+  if (p.kind === "uso_consumo") {
+    return fail("PRODUTO_DE_USO_E_CONSUMO", `${p.product.name} é material de uso e consumo e não vai para a Lista de compra.`, 422);
+  }
 
   if (!numero(input.quantity) || input.quantity <= 0) {
     return fail("VALIDATION_ERROR", "A quantidade deve ser maior que zero.", 422, "quantity");

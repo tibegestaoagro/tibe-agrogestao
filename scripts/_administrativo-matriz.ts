@@ -74,6 +74,7 @@ export const ROTAS_GET_DO_ADMINISTRATIVO: Record<string, "libera" | "recusa"> = 
   "products/[id]": "libera",
   "products/[id]/composition": "libera",
   "products/[id]/convert-unit": "libera",
+  "products/[id]/material-purchases": "libera", // compras do material: porta lancar_conta (Q723)
   "products/[id]/stock": "libera",
   "products/candidates": "libera",
   "purchases": "libera",

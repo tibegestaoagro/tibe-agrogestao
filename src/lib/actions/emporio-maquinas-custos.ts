@@ -43,6 +43,7 @@ import {
   type FichaCompleta,
   type LinhaDaFicha,
 } from "@/lib/emporio/maquina";
+import { recusaSeUsoEConsumo } from "@/lib/emporio/tipo-do-produto";
 import { descreverQuantidade } from "@/lib/stock/units";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 
@@ -173,6 +174,10 @@ async function lancarPeca(tx: TenantTransactionClient, ator: Ator, l: Lancamento
     () => fail("USE_MACHINE_PAGE", "Este produto é uma máquina usada: mexa nele pela ficha, em Gestão de Máquinas.", 409, "product_id") as ActionFail,
   );
   if (ehMaquina) abortar(ehMaquina);
+  const deUso = await recusaSeUsoEConsumo(tx, [p.id], (nome) =>
+    fail("PRODUTO_DE_USO_E_CONSUMO", `${nome} é material de uso e consumo e não é peça de máquina.`, 422, "product_id") as ActionFail,
+  );
+  if (deUso) abortar(deUso);
 
   const telaVelha = conferirUnidadeDaTela(p, input.base_unit);
   if (telaVelha) abortar(telaVelha);

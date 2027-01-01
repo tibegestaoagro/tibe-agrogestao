@@ -107,7 +107,7 @@ export function ParteDeEquipe() {
           <>Preencha <strong>Nome</strong> e <strong>Email</strong>. Use o email que a pessoa realmente lê. O <strong>Telefone</strong> é opcional.</>,
           <>Escolha a <strong>Função</strong>: Gerente geral, Gestor, Vendedor ou Caixa. A função vale para todas as lojas da pessoa.</>,
           <>Em <strong>Lojas</strong>, marque as lojas em que ela trabalha. Gestor, Vendedor e Caixa precisam de pelo menos uma.</>,
-          <>Se for Vendedor, ligue em <strong>Chaves</strong> só as permissões extras de que ele precisa. Todas começam desligadas. O Caixa não tem chaves.</>,
+          <>Se for Vendedor ou Administrativo, ligue em <strong>Chaves</strong> só as permissões extras de que a pessoa precisa. Todas começam desligadas. O Caixa não tem chaves.</>,
           <>Clique em <strong>Cadastrar</strong>. A pessoa ocupa uma das 50 vagas da equipe do Empório, não um assento do seu plano.</>,
           "O painel mostra o email e a senha temporária. Repasse os dois à pessoa: a senha só aparece ali uma vez.",
         ]}
@@ -206,6 +206,7 @@ export function ParteDeProdutos() {
         passos={[
           <>Abra <strong>Meu Empório</strong>, <strong>Estoque</strong> e <strong>Produtos</strong>. Clique para criar um produto novo.</>,
           "Digite o nome do jeito que o balcão chama.",
+          <>Em <strong>Tipo</strong>, escolha <strong>Venda</strong> (aparece no Vender), <strong>Matéria-prima</strong> (tem estoque e custo, não se vende) ou <strong>Uso e consumo</strong> (material da loja). Veja <Link className="underline" href={`${B}/tipo-de-produto`}>Tipo de produto e material de uso e consumo</Link>.</>,
           <>Em <strong>Unidade-base</strong>, escolha como o estoque é contado: <strong>Quilo</strong>, <strong>Litro</strong>, <strong>Metro</strong>, <strong>Unidade</strong>, <strong>Saca</strong> ou <strong>Fardo</strong>.</>,
           "Use Metro para o que se vende por medida: o estoque e o custo ficam em metros.",
           "Se for saca ou fardo, informe o conteúdo: quantos quilos, litros ou unidades cabem em uma. Exemplo: saca de 30 kg. Quilo, litro e metro não têm conteúdo.",
@@ -243,11 +244,12 @@ export function ParteDeProdutos() {
         </Chamada>
         <Chamada tipo="saiba">
           <p>
-            Nem tudo o que a loja compra é vendido. Marque <strong>Insumo: não se vende</strong> no produto usado na
-            produção ou no uso da loja, e <strong>Só para compra</strong> na embalagem que só entra na compra. Exemplo:
-            a etiqueta 6181 vem na <strong>Caixa com 600</strong>, que você marca como só para compra, e é usada na
-            Composição da saca. A caixa aparece em Compras e na entrada de nota, e some do Vender, do orçamento e das
-            etiquetas de preço. A ficha do produto mostra a marca <strong>Insumo</strong> ou <strong>Só para compra</strong>.
+            Nem tudo o que a loja compra é vendido. No produto usado na produção ou na reforma de máquina, escolha o
+            tipo <strong>Matéria-prima</strong>, e marque <strong>Só para compra</strong> na embalagem que só entra na
+            compra. Exemplo: a etiqueta 6181 vem na <strong>Caixa com 600</strong>, que você marca como só para compra, e
+            é usada na Composição da saca. A caixa aparece em Compras e na entrada de nota, e some do Vender, do
+            orçamento e das etiquetas de preço. A lista de Produtos mostra a marca <strong>Matéria-prima</strong>, e a
+            ficha mostra <strong>Só para compra</strong> na embalagem.
           </p>
         </Chamada>
       </Tarefa>
@@ -389,6 +391,160 @@ export function ParteDeProdutos() {
             quando: "A impressão não bate com a folha ou com o rolo",
             fazer: <>Ajuste as medidas em <Link className="underline" href={`${B}/configuracoes`}>Configurações</Link>, seção Balcão e etiquetas, e confira se a escala da impressão está em 100%.</>,
           },
+        ]}
+      />
+    </div>
+  );
+}
+
+export function ParteDeTipoDeProduto() {
+  return (
+    <div className="space-y-2">
+      <Tarefa
+        paraQueServe="Separar o que a loja vende, o que entra na produção e o material que a loja gasta, como papel e produto de limpeza."
+        passos={[
+          <><strong>Venda</strong>: aparece no Vender, no orçamento e nas etiquetas de preço. É o tipo que já vem marcado.</>,
+          <><strong>Matéria-prima</strong>: tem estoque e custo, e não se vende. É o que entra na produção ou vira peça na reforma de máquina. A embalagem que acompanha a venda, contada pela regra Vendeu, Pagou (sacola, copo, saco), também é Matéria-prima.</>,
+          <><strong>Uso e consumo</strong>: material da loja. Tem só quantidade, sem preço e sem custo.</>,
+          <>Na tela <strong>Produtos</strong>, o filtro <strong>Tipo</strong> mostra um tipo por vez, e a lista marca o que é Matéria-prima e o que é Uso e consumo.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não acho o material no Vender, no orçamento, nas etiquetas, em Compras, em Transferências ou na Lista de compra",
+            fazer: "É assim mesmo: o material de uso e consumo não aparece nesses lugares. Ele entra pela nota ou pelo estoque.",
+          },
+          {
+            quando: "“Este produto já teve venda, compra ou nota e não pode virar Uso e consumo.”",
+            fazer: "Não tem volta. A mesma frase aparece quando o produto já passou por orçamento, transferência, produção ou perda, ou tem composição própria. Renomeie o produto antigo, arquive e cadastre o material como produto novo.",
+          },
+          {
+            quando: "“Este produto tem preço de venda, composição ou regra de venda.”",
+            fazer: "Aqui dá para resolver. Tire o preço de venda, tire o produto da composição de outro produto ou arquive a regra Vendeu, Pagou. Depois mude o tipo de novo.",
+          },
+          {
+            quando: "Não consigo tirar o produto de Uso e consumo",
+            fazer: "Só dá enquanto ele não tem nenhuma entrada ou saída de estoque nem nota ligada. Depois disso, arquive e cadastre outro produto.",
+          },
+        ]}
+      />
+
+      <Subtitulo>Cadastrar o material</Subtitulo>
+      <Tarefa
+        paraQueServe="Criar o material uma vez, para saber quanto a loja tem guardado e quanto gastou com ele. Faz quem cadastra produto."
+        passos={[
+          <>Em <strong>Produtos</strong>, clique em <strong>Novo produto</strong> e digite o nome e a categoria.</>,
+          <>Em <strong>Tipo</strong>, marque <strong>Uso e consumo</strong>. Os campos que só servem à venda somem.</>,
+          <>Escolha a <strong>Unidade-base</strong>, que é como você conta o material, e clique em <strong>Cadastrar</strong>.</>,
+          <>Se o material vem em caixa ou pacote, abra o produto e cadastre a embalagem em <strong>Apresentações</strong>. Ela serve para a nota converter a quantidade: uma caixa com 10 entra como 10 no estoque.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Quem lança a nota descobre que o material não existe",
+            fazer: <>Dentro do item da nota, clique em <strong>Criar material</strong>. Ele já nasce como Uso e consumo.</>,
+          },
+        ]}
+      />
+
+      <Subtitulo id="material-pela-nota">Entrada do material pela nota</Subtitulo>
+      <Tarefa
+        paraQueServe="Dar entrada no estoque do material junto com a nota. As contas, o centro de custo e o valor continuam iguais."
+        passos={[
+          <>Ao lançar a NF-e, escolha o destino <strong>Uso e consumo</strong> no item e marque no campo <strong>Produto</strong> se é <strong>Tributado</strong> ou <strong>ST</strong>, como sempre.</>,
+          <>No campo <strong>Material</strong>, escolha o material. É opcional: com o material, a quantidade entra no estoque ao lançar.</>,
+          <>Se ele vem em caixa ou pacote, escolha a <strong>Embalagem</strong>.</>,
+          <>Clique em <strong>Lançar nota</strong>. A quantidade entra no estoque da loja na hora. Em nota com mercadoria e material juntos, desmarcar <strong>A mercadoria já chegou?</strong> segura só a mercadoria: o material entra do mesmo jeito.</>,
+          "Na próxima nota do mesmo fornecedor, o mesmo item já vem com o material e a embalagem preenchidos. Confira antes de lançar.",
+        ]}
+        problemas={[
+          {
+            quando: "Não quero controlar o estoque deste item",
+            fazer: "Deixe em Sem material. A linha é lançada como sempre e não mexe no estoque.",
+          },
+          {
+            quando: "O campo Material não aparece",
+            fazer: "Ele só existe na linha Uso e consumo de uma NF-e. Em Outra despesa, no CT-e e na NFS-e não tem.",
+          },
+          {
+            quando: "A tela diz que o material só aceita quantidade inteira",
+            fazer: "Escolha outra embalagem, que transforme a quantidade da nota em número inteiro.",
+          },
+          {
+            quando: "O material que eu tinha escolhido sumiu",
+            fazer: "Trocar o destino da linha de Uso e consumo para outro, ou usar Aplicar a todos os itens trocando esse destino, limpa o material (ou o produto) escolhido. Escolha de novo.",
+          },
+          {
+            quando: "Lancei o material errado",
+            fazer: "Use Corrigir lançamento na nota. Corrigir o lançamento ou voltar a nota para pendente desfaz a entrada no estoque junto, mesmo que o saldo fique negativo: uma contagem acerta.",
+          },
+        ]}
+      >
+        <Figura id="nota-lancar-material" />
+        <Chamada tipo="atencao">
+          <p>
+            O gasto aparece no resultado <strong>quando a nota é lançada</strong>. Usar o material depois não gasta de
+            novo: <strong>Registrar uso</strong> mexe só na quantidade.
+          </p>
+        </Chamada>
+      </Tarefa>
+
+      <Subtitulo>Registrar o uso e contar</Subtitulo>
+      <Tarefa
+        paraQueServe="Baixar do estoque o material que a loja gastou, estragou ou perdeu."
+        passos={[
+          <>Em <strong>Produtos</strong>, abra o material. No cartão da loja, clique em <strong>Registrar uso</strong>.</>,
+          <>Digite a <strong>Quantidade</strong> na unidade-base. Em <strong>Observação</strong>, escreva se quiser, por exemplo que estragou. Clique em <strong>Registrar</strong>.</>,
+          <>Quem pode contar também baixa o material pela contagem: clique em <strong>Contar estoque</strong>, digite o que existe de verdade e o motivo, e clique em <strong>Gravar contagem</strong>. O que faltar entra como uso. O que sobrar aumenta o saldo.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O uso é recusado por falta de saldo",
+            fazer: "Não dá para usar mais do que existe. Se o saldo está errado, conte o estoque, ou peça a quem tem o botão Contar estoque. Outra saída é o Dono liberar o estoque negativo.",
+          },
+          {
+            quando: "Não vejo Registrar perda no material",
+            fazer: "O material não tem perda, porque o gasto já entrou na compra. Use Registrar uso e escreva na observação o que aconteceu.",
+          },
+        ]}
+      >
+        <Chamada tipo="atencao">
+          <p>
+            <strong>Registrar uso:</strong> Dono, Gerente geral e Gestor (na loja dele). Vendedor e Administrativo só com
+            a chave <strong>Registrar uso de material</strong>. Caixa, Financeiro e Fiscal não.
+          </p>
+          <p>
+            <strong>Contar estoque:</strong> Dono, Gerente geral e Gestor (na loja dele). Vendedor e Administrativo só com
+            a chave <strong>Fazer contagem de estoque</strong>. Quem só tem a chave do uso não vê este botão.
+          </p>
+          <p>
+            As chaves vêm desmarcadas. O Dono ou o Gerente geral marcam em <strong>Equipe</strong>, nas{" "}
+            <strong>Chaves</strong> da pessoa.
+          </p>
+        </Chamada>
+        <Figura id="material-ficha" />
+      </Tarefa>
+
+      <Subtitulo>Ver o saldo e quanto se gastou</Subtitulo>
+      <Tarefa
+        paraQueServe="Saber quanto tem de cada material e quanto a loja gastou com ele."
+        passos={[
+          <>O saldo dos materiais fica em <strong>Estoque</strong>, na aba <strong>Uso e consumo</strong>, sem custo e sem valor em dinheiro. A marca <strong>Abaixo do mínimo</strong> avisa o que está acabando: o material não aparece em Precisa repor.</>,
+          <>O mínimo se define na ficha do material, no botão <strong>Limites</strong> do cartão da loja. Quem pode: o Gestor da loja, o Gerente geral e o Dono.</>,
+          <>Quanto se gastou fica na ficha do material, em <strong>Compras deste material</strong>: as notas dos últimos 12 meses, com data, fornecedor, quantidade e valor, e o total. Só aparecem as notas em que o material foi escolhido.</>,
+          "Esse quadro é do Dono, do Gerente geral, do Financeiro, do Fiscal, do Administrativo e do Gestor da loja. O Vendedor e o Caixa não o veem.",
+        ]}
+      >
+        <Figura id="estoque-uso-e-consumo" />
+      </Tarefa>
+
+      <Subtitulo>Material sem nota, brinde ou que já estava na loja</Subtitulo>
+      <Tarefa
+        paraQueServe="Pôr no estoque o material que não entrou por nota."
+        passos={[
+          <>Na primeira vez, abra o material e, no cartão da loja, clique em <strong>Estoque inicial</strong>. Informe só a quantidade: o material não tem custo.</>,
+          <>O <strong>Estoque inicial</strong> vale uma vez por produto e loja. Depois disso, use <strong>Contar estoque</strong> e digite o total que existe.</>,
+          <>Brinde não entra pela nota: a <strong>Bonificação</strong> não aceita material. Ponha a quantidade pelo <strong>Estoque inicial</strong> ou pelo <strong>Contar estoque</strong>.</>,
+          <>O Vendedor e o Administrativo precisam da chave <strong>Informar estoque inicial</strong> para o <strong>Estoque inicial</strong>, e da chave <strong>Fazer contagem de estoque</strong> para o <strong>Contar estoque</strong>.</>,
+          <>Se a loja pagou por ele sem nota eletrônica, lance a conta em <Link className="underline" href={`${B}/a-pagar`}>A pagar</Link>, como sempre. A conta não mexe no estoque.</>,
         ]}
       />
     </div>
@@ -682,14 +838,15 @@ export function ParteDeNotasRecebidas() {
         passos={[
           <>Na lista de <strong>Notas recebidas</strong>, clique no número da nota e, em cima, em <strong>Lançar</strong>.</>,
           <>Escolha a <strong>Loja</strong> que recebeu a nota (quem tem uma loja só não vê o campo) e confira a <strong>Data da compra</strong>. Ela começa na data de emissão da nota.</>,
-          <>Em cada item da NF-e, escolha o destino (no CT-e e na NFS-e ele já vem fixo): <strong>Uso e consumo</strong> (o que a loja gasta: vira conta a pagar e não entra no estoque), <strong>Matéria-prima</strong> (entra no estoque com o custo da nota), <strong>Mercadoria para revenda</strong> (entra no estoque com o custo da nota), <strong>Bonificação</strong> (entra no estoque com custo zero) ou <strong>Outra despesa</strong> (vai só para a conta a pagar). Uma nota pode misturar os destinos.</>,
-          <>No <strong>Uso e consumo</strong>, não se escolhe produto do cadastro: no campo <strong>Produto</strong>, marque se o item é <strong>PRODUTO USO E CONSUMO (TRIBUTADO)</strong> ou <strong>PRODUTO USO E CONSUMO ST</strong>. O CFOP de entrada sugerido aparece embaixo, só para consulta.</>,
-          <>Se vários itens têm o mesmo destino, escolha em um deles e clique em <strong>Aplicar a todos os itens</strong>. O produto de cada item não muda. O brinde que a nota não soma no total não é pago: com matéria-prima ou revenda, ele vai para <strong>Bonificação</strong>. Em nota com mais de 4 itens, o item já resolvido vem recolhido: clique nele para abrir.</>,
+          <>Em cada item da NF-e, escolha o destino (no CT-e e na NFS-e ele já vem fixo): <strong>Uso e consumo</strong> (o que a loja gasta: vira conta a pagar, e só entra no estoque se você escolher o <strong>Material</strong>), <strong>Matéria-prima</strong> (entra no estoque com o custo da nota), <strong>Mercadoria para revenda</strong> (entra no estoque com o custo da nota), <strong>Bonificação</strong> (entra no estoque com custo zero) ou <strong>Outra despesa</strong> (vai só para a conta a pagar). Uma nota pode misturar os destinos.</>,
+          <>No <strong>Uso e consumo</strong>, no campo <strong>Produto</strong>, marque se o item é <strong>PRODUTO USO E CONSUMO (TRIBUTADO)</strong> ou <strong>PRODUTO USO E CONSUMO ST</strong>. O CFOP de entrada sugerido aparece embaixo, só para consulta.</>,
+          <>Ainda no <strong>Uso e consumo</strong>, o campo <strong>Material</strong> é opcional: com o material, a quantidade entra no estoque ao lançar. Escolha o material e, se tiver, a embalagem, ou clique em <strong>Criar material</strong>. Em <strong>Sem material</strong>, a linha é lançada como sempre. Veja <Link className="underline" href={`${B}/tipo-de-produto#material-pela-nota`}>Entrada do material pela nota</Link>.</>,
+          <>Se vários itens têm o mesmo destino, escolha em um deles e clique em <strong>Aplicar a todos os itens</strong>. O produto de cada item não muda, a não ser quando o destino passa de Uso e consumo para outro, ou de outro para Uso e consumo: aí o material ou o produto é limpo e precisa ser escolhido de novo. O brinde que a nota não soma no total não é pago: com matéria-prima ou revenda, ele vai para <strong>Bonificação</strong>. Em nota com mais de 4 itens, o item já resolvido vem recolhido: clique nele para abrir.</>,
           "Nos itens de matéria-prima, de revenda e de bonificação, escolha o produto (dá para pesquisar pelo nome) e, se tiver, a embalagem. O Tibé já sugere o que sabe, e a linha diz de onde veio a sugestão: “Ligado como na última nota deste fornecedor” (o item vem ligado como da última vez), “Achado pelo código de barras” (o código da nota é o de um produto seu) ou “Destino sugerido pelo CFOP da nota” (só o destino, que você confere).",
           "Confira cada sugestão antes de seguir: o Tibé sugere, quem lança decide.",
-          <>Se o produto ainda não existe, clique em <strong>Criar produto</strong>, dentro do item. Preencha o nome, a categoria e a unidade-base e clique em <strong>Criar e ligar ao item</strong>: quem lança a nota cria o produto pela nota, sem pedir ao Gestor. Criado num item de matéria-prima, o produto nasce como insumo e não aparece no Vender. Se a unidade-base for saca ou fardo, preencha também o <strong>Conteúdo</strong>, que é obrigatório. O código de barras da nota só passa para o campo <strong>Código de barras</strong> da embalagem se a unidade-base não for saca nem fardo (nesses dois a opção de criar a embalagem nem aparece), você marcar <strong>Criar também a embalagem em que o fornecedor vende</strong> e o código tiver 8 ou 13 números.</>,
+          <>Se o produto ainda não existe, clique em <strong>Criar produto</strong>, dentro do item. Preencha o nome, a categoria e a unidade-base e clique em <strong>Criar e ligar ao item</strong>: quem lança a nota cria o produto pela nota, sem pedir ao Gestor. Criado num item de matéria-prima, o produto nasce como matéria-prima e não aparece no Vender. Se a unidade-base for saca ou fardo, preencha também o <strong>Conteúdo</strong>, que é obrigatório. O código de barras da nota só passa para o campo <strong>Código de barras</strong> da embalagem se a unidade-base não for saca nem fardo (nesses dois a opção de criar a embalagem nem aparece), você marcar <strong>Criar também a embalagem em que o fornecedor vende</strong> e o código tiver 8 ou 13 números.</>,
           <>Se algum item é despesa, escolha o <strong>Centro de custo da despesa</strong>. É um só para todos os itens de despesa da nota. No CT-e e na NFS-e, é nele que entra o frete ou o serviço.</>,
-          <>Se a nota tem item de matéria-prima, de revenda ou de bonificação, aparece a caixa <strong>A mercadoria já chegou?</strong>, que já vem marcada. Desmarque se a mercadoria ainda não chegou: o estoque só entra quando alguém receber a compra.</>,
+          <>Se a nota tem item de matéria-prima, de revenda ou de bonificação, aparece a caixa <strong>A mercadoria já chegou?</strong>, que já vem marcada. Desmarque se a mercadoria ainda não chegou: o estoque só entra quando alguém receber a compra. Em nota com mercadoria e material juntos, desmarcar <strong>A mercadoria já chegou?</strong> segura só a mercadoria: o material entra no estoque ao lançar a nota.</>,
           <>Confira o quadro com <strong>Compra</strong>, <strong>Despesa</strong>, <strong>Bonificação</strong> e <strong>A pagar</strong>, e o resumo em cima do botão, que diz quantos itens vão para cada destino e quanto somam. Em <strong>Pagamento</strong>, escolha <strong>À vista</strong> (diga de onde saiu o dinheiro: a gaveta da loja ou uma conta) ou <strong>Parcelas</strong>. As parcelas vêm das duplicatas da nota, e a soma precisa fechar o total a pagar.</>,
           <>Clique em <strong>Lançar nota</strong>. A compra e as contas nascem juntas, ou nada nasce.</>,
         ]}
@@ -964,8 +1121,9 @@ export function ParteDeEstoque() {
         passos={[
           <>Abra <strong>Meu Empório</strong>, o grupo <strong>Estoque</strong> e a tela <strong>Estoque</strong>. A loja é a do topo: com mais de uma loja, escolha uma ou deixe em <strong>Todas</strong> (quem tem uma loja só não vê o seletor).</>,
           <>Abra a aba <strong>Tudo</strong>. Veja cada produto com o saldo lacrado (embalagens fechadas) e o avulso (solto). Embalagens fechadas do mesmo tamanho aparecem numa linha só, por exemplo “10 sacas de 40 kg (Saca 40 kg / ATACADO)”. A lista vem em páginas: embaixo, os números levam às outras, e dá para escolher 20, 40, 80 ou 100 por página.</>,
+          <>O material da loja (papel, produto de limpeza) não está na aba <strong>Tudo</strong>: ele fica na aba <strong>Uso e consumo</strong>, só em quantidade. Veja <Link className="underline" href={`${B}/tipo-de-produto`}>Tipo de produto e material de uso e consumo</Link>.</>,
           <>Para corrigir um saldo, abra o produto e, no cartão da loja, clique em <strong>Contar estoque</strong>. Digite o que você contou nas duas colunas. Para o lacrado, há um campo por tamanho de embalagem, e não um por nome.</>,
-          <>Para registrar o que estragou, venceu ou sumiu, clique em <strong>Registrar perda</strong> no mesmo cartão e escolha o motivo.</>,
+          <>Para registrar o que estragou, venceu ou sumiu, clique em <strong>Registrar perda</strong> no mesmo cartão e escolha o motivo. O material de uso e consumo não tem perda: use <strong>Registrar uso</strong>.</>,
           <>Defina o mínimo e o máximo de cada produto naquela loja, no botão <strong>Limites</strong> do mesmo cartão.</>,
         ]}
         problemas={[

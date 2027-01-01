@@ -17,6 +17,7 @@ export const EMPORIO_KEYS = [
   { id: "lancar_compra", label: "Lançar compra" },
   { id: "contagem", label: "Fazer contagem de estoque" },
   { id: "perda", label: "Registrar perda" },
+  { id: "registrar_uso", label: "Registrar uso de material" },
   { id: "estoque_inicial", label: "Informar estoque inicial" },
   { id: "producao", label: "Registrar produção" },
   { id: "depositar_cheque", label: "Depositar cheque" },

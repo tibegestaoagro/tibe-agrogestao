@@ -1,4 +1,5 @@
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
@@ -69,7 +70,7 @@ export default async function ComprasPage({
     listarComprasAction(db, user, { establishment_id: loja || undefined, status: filtroSituacao, page: pagina, per_page: porPagina, order: ordem }),
     podeLancar
       ? db.emporioProduct.findMany({
-          where: { ...NAO_E_MAQUINA, archived_at: null },
+          where: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO, archived_at: null },
           select: {
             id: true,
             base_unit: true,

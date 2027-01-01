@@ -7,6 +7,7 @@ import { createProduct } from "@/lib/actions/products";
 import { createProductNegotiation } from "@/lib/actions/product-negotiations";
 import { criarCompraAction } from "@/lib/actions/emporio-compras";
 import { recusaUseAFicha } from "@/lib/emporio/maquina";
+import { SO_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import type { ShoppingItemStatus, ShoppingPriority, ShoppingPurpose } from "@/generated/prisma/enums";
 
@@ -239,6 +240,18 @@ async function recusaProdutoDeMaquina(db: TenantPrismaClient, productId: string 
   return maquina ? { ...recusaUseAFicha(), field: "product_id" } : null;
 }
 
+/** Q727: o material não entra em item de loja; o criado no Empório, em item nenhum. */
+async function recusaProdutoDeUso(db: TenantPrismaClient, productId: string | null | undefined, deLoja: boolean) {
+  if (!productId) return null;
+  const material = await db.emporioProduct.findFirst({
+    where: { product_id: productId, ...SO_USO_E_CONSUMO },
+    select: { created_in_emporio: true, product: { select: { name: true } } },
+  });
+  if (!material || (!deLoja && !material.created_in_emporio)) return null;
+  const frase = `${material.product.name} é material de uso e consumo e não vai para a Lista de compra.`;
+  return fail("PRODUTO_DE_USO_E_CONSUMO", frase, 422, "product_id");
+}
+
 /**
  * Anota um item (§4).
  *
@@ -269,6 +282,8 @@ export async function criarItemAction(
 
   const maquina = await recusaProdutoDeMaquina(db, input.product_id);
   if (maquina) return maquina;
+  const material = await recusaProdutoDeUso(db, input.product_id, Boolean(input.establishment_id));
+  if (material) return material;
 
   if (input.establishment_id) {
     if (input.property_id) {
@@ -389,6 +404,8 @@ export async function atualizarItemAction(
 
   const maquina = await recusaProdutoDeMaquina(db, input.product_id);
   if (maquina) return maquina;
+  const material = await recusaProdutoDeUso(db, input.product_id, item.establishment_id !== null);
+  if (material) return material;
 
   const atualizado = await db.shoppingItem.update({
     where: { id },
@@ -464,6 +481,8 @@ export async function repetirItemAction(
   if (item.status === "pendente") {
     return fail("ITEM_AINDA_PENDENTE", "Este item ainda está na sua lista", 422);
   }
+  const material = await recusaProdutoDeUso(db, item.product_id, item.establishment_id !== null);
+  if (material) return material;
 
   const novo = await db.shoppingItem.create({
     data: scoped({
@@ -549,6 +568,9 @@ export async function registrarCompraDoItemAction(
   if (establishment_id) {
     return registrarCompraDoItemNaLoja(db, item, establishment_id, input);
   }
+  // Q727: só o caminho da fazenda; no da loja, a própria compra do Empório recusa.
+  const material = await recusaProdutoDeUso(db, input.product_id ?? item.product_id, false);
+  if (material) return material;
 
   const property_id = input.property_id ?? item.property_id;
   if (!property_id) {

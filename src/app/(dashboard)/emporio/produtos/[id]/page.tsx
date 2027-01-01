@@ -13,8 +13,10 @@ import {
 } from "@/lib/actions/emporio-catalogo";
 import { listarSegmentosAction } from "@/lib/actions/emporio-segmentos";
 import { saldoDoProdutoAction } from "@/lib/actions/emporio-estoque";
+import { lerComprasDoMaterialAction } from "@/lib/actions/emporio-material";
 import { lerComposicaoAction, listarProducoesAction } from "@/lib/actions/emporio-producao";
 import { reaisBr } from "@/lib/numero-br";
+import { dataBr } from "@/lib/emporio/datas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -31,10 +33,11 @@ import { Paginacao, paginaDaUrl } from "../../_components/paginacao";
 import { ArquivarBotao } from "../../_components/arquivar-botao";
 import { NomeProdutoForm } from "../../_components/nome-produto-form";
 import { DadosComerciaisForm } from "../../_components/dados-comerciais-form";
+import { NAO_E_USO_E_CONSUMO, NOME_DO_TIPO } from "@/lib/emporio/tipo-do-produto";
 import { LojasDoProdutoForm } from "../../_components/lojas-do-produto-form";
 import { ApresentacaoForm } from "../../_components/apresentacao-form";
 import { PrecoForm, AplicarSugeridoBotao } from "../../_components/preco-form";
-import { ImplantarForm, ContagemForm, PerdaForm, LimitesForm } from "../../_components/estoque-forms";
+import { ImplantarForm, ContagemForm, PerdaForm, UsoForm, LimitesForm } from "../../_components/estoque-forms";
 import { ConverterUnidadeForm } from "../../_components/converter-unidade-form";
 import { ComposicaoForm } from "../../_components/composicao-form";
 import { ProduzirForm, CancelarProducaoForm } from "../../_components/producao-forms";
@@ -82,6 +85,11 @@ export default async function ProdutoEmporioPage({
   const res = await lerProdutoEmporioAction(db, user, id);
   if (!res.ok) notFound();
   const p = res.data;
+  // Q719, Q720: o material da loja não tem preço, custo, perda nem produção.
+  const usoEConsumo = p.kind === "uso_consumo";
+  // Q723: Vendedor e Caixa recebem recusa, e o quadro não aparece.
+  const comprasRes = usoEConsumo ? await lerComprasDoMaterialAction(db, user, id) : null;
+  const compras = comprasRes?.ok ? comprasRes.data : null;
 
   const sufixo = UNIDADE_BASE_SUFIXO[p.base_unit] ?? p.base_unit;
   const conteudo =
@@ -134,7 +142,9 @@ export default async function ProdutoEmporioPage({
     separa: p.track_sealed_efetivo,
     // Q323: um campo por TAMANHO. O id é o da fechada ativa mais antiga do tamanho, o mesmo que o servidor devolve.
     fechadas: tamanhosFechados,
+    usoEConsumo,
   };
+  const chaveDaSaida = usoEConsumo ? "registrar_uso" : "perda";
   const podeConverter =
     podeChave &&
     !p.archived_at &&
@@ -151,10 +161,10 @@ export default async function ProdutoEmporioPage({
   });
   const producoes = producoesRes.ok ? producoesRes.data.linhas : [];
   const hrefDaProducao = (n: number) => (n > 1 ? `/emporio/produtos/${id}?pagina_prod=${n}` : `/emporio/produtos/${id}`);
-  const candidatos = ehConta
+  const candidatos = ehConta && !usoEConsumo
     ? (
         await db.emporioProduct.findMany({
-          where: { ...NAO_E_MAQUINA, archived_at: null, id: { not: id } },
+          where: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO, archived_at: null, id: { not: id } },
           select: { id: true, base_unit: true, product: { select: { name: true } } },
         })
       )
@@ -193,10 +203,11 @@ export default async function ProdutoEmporioPage({
         }
       >
         {conteudo && <span>{nomeComConteudo(p.base_unit, conteudo.qty, conteudo.unit)}. </span>}
-        {p.category_name}, vendido por {(UNIDADE_BASE_ROTULO[p.base_unit] ?? p.base_unit).toLowerCase()}
-        {p.is_supply && (
+        {p.category_name}, {usoEConsumo ? "contado" : "vendido"} por{" "}
+        {(UNIDADE_BASE_ROTULO[p.base_unit] ?? p.base_unit).toLowerCase()}
+        {p.kind !== "venda" && (
           <Badge variant="gray" className="ml-2 align-middle">
-            Insumo
+            {NOME_DO_TIPO[p.kind]}
           </Badge>
         )}
         {p.archived_at && (
@@ -211,6 +222,7 @@ export default async function ProdutoEmporioPage({
           <h2 className="text-lg font-semibold text-texto">Dados comerciais</h2>
           {podeEscrever && (
             <DadosComerciaisForm
+              nomesDoTipo={NOME_DO_TIPO}
               produto={p}
               podeExcecao={ehConta}
               especiesLista={especiesLista}
@@ -222,10 +234,12 @@ export default async function ProdutoEmporioPage({
           <Item rotulo="Marca" valor={p.brand ?? "-"} />
           <Item rotulo="Fabricante" valor={p.manufacturer ?? "-"} />
           <Item rotulo="Código interno" valor={p.internal_code ?? "-"} />
-          <Item
-            rotulo="Espécie"
-            valor={p.species.length === 0 ? "-" : p.species.map((e) => EMPORIO_SPECIES_LABELS[e] ?? e).join(", ")}
-          />
+          {!usoEConsumo && (
+            <Item
+              rotulo="Espécie"
+              valor={p.species.length === 0 ? "-" : p.species.map((e) => EMPORIO_SPECIES_LABELS[e] ?? e).join(", ")}
+            />
+          )}
           {segmentosDaConta.length > 0 && (
             <Item
               rotulo="Segmentos"
@@ -261,23 +275,27 @@ export default async function ProdutoEmporioPage({
           {conteudo && (
             <Item rotulo="Conteúdo" valor={`${textoConteudo(conteudo.qty, conteudo.unit)} por ${(UNIDADE_BASE_ROTULO[p.base_unit] ?? p.base_unit).toLowerCase()}`} />
           )}
-          <Item
-            rotulo={rotuloCustoBase(p.base_unit)}
-            valor={p.reference_cost == null ? "Não informado" : reaisBr(p.reference_cost)}
-          />
-          <Item
-            rotulo="Lacrado e avulso"
-            valor={
-              p.track_sealed === null
-                ? `Automático (${p.track_sealed_efetivo ? "ligado" : "desligado"})`
-                : p.track_sealed
-                  ? "Ligado"
-                  : "Desligado"
-            }
-          />
+          {!usoEConsumo && (
+            <>
+              <Item
+                rotulo={rotuloCustoBase(p.base_unit)}
+                valor={p.reference_cost == null ? "Não informado" : reaisBr(p.reference_cost)}
+              />
+              <Item
+                rotulo="Lacrado e avulso"
+                valor={
+                  p.track_sealed === null
+                    ? `Automático (${p.track_sealed_efetivo ? "ligado" : "desligado"})`
+                    : p.track_sealed
+                      ? "Ligado"
+                      : "Desligado"
+                }
+              />
+            </>
+          )}
           <Item rotulo="Lote" valor={p.track_lot ? "Controlado" : "Não controlado"} />
           <Item rotulo="Validade" valor={p.track_expiry ? "Controlada" : "Não controlada"} />
-          {ehGestor && (
+          {ehGestor && !usoEConsumo && (
             <>
               <Item rotulo="Despesas do produto" valor={p.expense_pct == null ? "Padrão da loja" : pctBr(p.expense_pct)} />
               <Item rotulo="Lucro do produto" valor={p.profit_pct == null ? "Padrão da loja" : pctBr(p.profit_pct)} />
@@ -289,11 +307,15 @@ export default async function ProdutoEmporioPage({
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-texto">Apresentações</h2>
-          {podeEscrever && <ApresentacaoForm produtoId={p.id} baseUnit={p.base_unit} conteudo={conteudo} />}
+          {podeEscrever && (
+            <ApresentacaoForm produtoId={p.id} baseUnit={p.base_unit} conteudo={conteudo} usoEConsumo={usoEConsumo} />
+          )}
         </div>
         {p.presentations.length === 0 ? (
           <EmptyState titulo="Nenhuma apresentação">
-            Cadastre as formas em que o produto é vendido, como o saco fechado e o quilo avulso.
+            {usoEConsumo
+              ? "Cadastre as embalagens em que o material é comprado, como a caixa e o pacote."
+              : "Cadastre as formas em que o produto é vendido, como o saco fechado e o quilo avulso."}
           </EmptyState>
         ) : (
           <Table>
@@ -340,6 +362,7 @@ export default async function ProdutoEmporioPage({
                           baseUnit={p.base_unit}
                           conteudo={conteudo}
                           apresentacao={a}
+                          usoEConsumo={usoEConsumo}
                         />
                         {podeChave && (
                           <ArquivarBotao
@@ -357,6 +380,7 @@ export default async function ProdutoEmporioPage({
         )}
       </section>
 
+      {!usoEConsumo && (
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-texto">Composição</h2>
@@ -395,6 +419,7 @@ export default async function ProdutoEmporioPage({
           </div>
         )}
       </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Estoque por loja</h2>
@@ -459,14 +484,16 @@ export default async function ProdutoEmporioPage({
                         <Item rotulo="Avulso" valor={`${numeroBr(l.loose_qty)} ${sufixo}`} />
                       </>
                     )}
-                    <Item
-                      rotulo={rotuloCustoBase(p.base_unit)}
-                      valor={l.average_cost == null ? "-" : `${reaisBr(l.average_cost)}${l.estimated ? " (estimado)" : ""}`}
-                    />
+                    {!usoEConsumo && (
+                      <Item
+                        rotulo={rotuloCustoBase(p.base_unit)}
+                        valor={l.average_cost == null ? "-" : `${reaisBr(l.average_cost)}${l.estimated ? " (estimado)" : ""}`}
+                      />
+                    )}
                     <Item rotulo="Mínimo" valor={l.min_qty == null ? "-" : `${numeroBr(l.min_qty)} ${sufixo}`} />
                     <Item rotulo="Máximo" valor={l.max_qty == null ? "-" : `${numeroBr(l.max_qty)} ${sufixo}`} />
                   </dl>
-                  {(["estoque_inicial", "contagem", "perda", "producao"] as const).some((k) =>
+                  {(["estoque_inicial", "contagem", chaveDaSaida, "producao"] as const).some((k) =>
                     pode(papel, `chave:${k}`, l.establishment_id),
                   ) || pode(papel, "gestor_da_loja", l.establishment_id) ? (
                     <div className="flex flex-wrap gap-2">
@@ -476,11 +503,16 @@ export default async function ProdutoEmporioPage({
                       {pode(papel, "chave:contagem", l.establishment_id) && (
                         <ContagemForm loja={loja} produto={produtoEstoque} />
                       )}
-                      {pode(papel, "chave:perda", l.establishment_id) && <PerdaForm loja={loja} produto={produtoEstoque} />}
+                      {pode(papel, `chave:${chaveDaSaida}`, l.establishment_id) &&
+                        (usoEConsumo ? (
+                          <UsoForm loja={loja} produto={produtoEstoque} />
+                        ) : (
+                          <PerdaForm loja={loja} produto={produtoEstoque} />
+                        ))}
                       {pode(papel, "gestor_da_loja", l.establishment_id) && (
                         <LimitesForm loja={loja} produto={produtoEstoque} />
                       )}
-                      {composicao !== null && pode(papel, "chave:producao", l.establishment_id) && (
+                      {!usoEConsumo && composicao !== null && pode(papel, "chave:producao", l.establishment_id) && (
                         <ProduzirForm
                           loja={{ id: loja.id, name: loja.name }}
                           produto={produtoProducao}
@@ -557,6 +589,44 @@ export default async function ProdutoEmporioPage({
         </section>
       )}
 
+      {compras && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold text-texto">Compras deste material</h2>
+          {compras.lines.length === 0 ? (
+            <EmptyState titulo="Nenhuma nota ligada a este material ainda." />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Fornecedor</TableHead>
+                    <TableHead>Quantidade</TableHead>
+                    <TableHead>Valor</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {compras.lines.map((c, i) => (
+                    <TableRow key={`${c.invoice_id}:${i}`}>
+                      <TableCell>{dataBr(c.date)}</TableCell>
+                      <TableCell className="font-medium text-texto">{c.supplier_name}</TableCell>
+                      <TableCell>
+                        {numeroBr(c.quantity)} {UNIDADE_BASE_SUFIXO[c.unit] ?? c.unit}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">{reaisBr(c.amount)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <p className="text-sm font-semibold text-texto">
+                Total dos últimos 12 meses: {reaisBr(compras.total_12m)}
+              </p>
+            </>
+          )}
+        </section>
+      )}
+
+      {!usoEConsumo && (
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Preço por loja</h2>
         {p.prices.length === 0 ? (
@@ -641,6 +711,7 @@ export default async function ProdutoEmporioPage({
           </Table>
         )}
       </section>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { delegates } from "@/lib/prisma-delegates";
 import { recusaSeMaquina, type ActionFail } from "@/lib/emporio/maquina";
+import { recusaSeUsoEConsumo } from "@/lib/emporio/tipo-do-produto";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { empresaDaLoja, guardaDoPeriodo, type TenantTx } from "@/lib/emporio/fechamento";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
@@ -365,6 +366,10 @@ export async function enviarTransferenciaAction(
     () => fail("MACHINE_NO_TRANSFER", "Máquina usada não se transfere entre lojas.", 409, "items") as ActionFail,
   );
   if (ehMaquina) return ehMaquina;
+  const deUso = await recusaSeUsoEConsumo(db, ids, (nome) =>
+    fail("PRODUTO_DE_USO_E_CONSUMO", `${nome} é material de uso e consumo e não é transferido entre lojas.`, 422, "items") as ActionFail,
+  );
+  if (deUso) return deUso;
   const produtos = await db.emporioProduct.findMany({ where: { id: { in: ids } }, include: INCLUDE_PRODUTO });
   const porId = new Map<string, ProdutoRow>(produtos.map((p) => [p.id, p]));
 
