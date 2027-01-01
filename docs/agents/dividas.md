@@ -384,7 +384,12 @@ projeção e na posição dessa loja.
   o CSV e a impressão trazem todas as lojas (a tela avisa). O certo é `lerDisponibilidadesAction` receber a loja.
 - **Caixa, miúdos de tela:** quem cai na conciliação, em entre empresas ou no extrato sem permissão é levado ao
   Caixa sem a loja; o filtro de empresa preserva só `loja=todas` (de propósito); a hora na lista de sangrias não
-  mostra a data.
+  mostra a data; o seletor de loja não tem rótulo visível (o de empresa tem); em 360 e 390 px o botão "Confirmar" da
+  tabela Aguardando fica dentro da rolagem da própria tabela.
+- **Roteiros do Caixa:** o `emporio-caixa-abas` passou a levar cerca de 10 minutos; o cenário da paginação deixa 25
+  pedidos pendentes na conta do seed (só o cenário do turno passou a apagá-los). Não conferidos na tela: sangria
+  confirmada com diferença, o turno de outra pessoa para quem só opera o próprio, trocar de empresa com loja
+  escolhida, o link que o lançar nota mostra depois da recusa e a bobina de 58 mm.
 - **Categorias:**
   - a API aceita produto novo em categoria arquivada (`src/lib/actions/emporio-catalogo.ts`); a Lista de compra já
     recusa. O `PATCH` de item antigo da Lista de compra reenviando a categoria arquivada responde 404;
@@ -426,6 +431,9 @@ Para o usuário decidir:
 - A frase de arquivar categoria ganhou singular e zero ("O produto que a usa continua com ela."; "Nenhum produto a
   usa."), que o desenho não tinha.
 - Conta marcada também para uma loja arquivada: ignorar a loja arquivada na regra da projeção?
+- Com uma loja escolhida, a aba Movimentos do Caixa não traz os movimentos das contas que valem para mais de uma
+  loja (só em "Todas as lojas"). A execução pôs um aviso na aba, com o atalho. Mostrar esses movimentos também na
+  loja é uma escolha de regra.
 - Textos que o desenho não fixou e a execução escolheu. No Caixa: "Desfazer sangria"; "O malote fica aguardando até
   alguém confirmar o valor recebido."; "Nenhuma conta nesta loja"; "O arquivo e a impressão trazem todas as lojas.";
   "Sangrias desfeitas (fora da soma)". Em Configurações e na loja: "Sangria e malote", "Mudar loja principal", "Loja
