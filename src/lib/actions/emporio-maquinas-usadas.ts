@@ -28,7 +28,7 @@ import { decToNum, isoOrNull } from "@/lib/serialize";
  * gravado (é a soma das origens). Validação em TypeScript puro.
  */
 
-const CATEGORIA_MAQUINAS = "Máquinas usadas";
+export const CATEGORIA_MAQUINAS = "Máquinas usadas";
 
 const TIPOS: Record<EmporioMachineType, string> = {
   trator: "Trator",
@@ -408,8 +408,12 @@ function validarEntrada(cost: unknown, date: unknown): ActionResult<{ cost: numb
 // ---------------------------------------------------------------------------
 
 async function categoriaDeMaquinas(tx: TenantTransactionClient): Promise<string> {
-  const where = { name: { equals: CATEGORIA_MAQUINAS, mode: "insensitive" as const } };
-  const achada = await tx.productCategory.findFirst({ where, select: { id: true } });
+  const igual = { equals: CATEGORIA_MAQUINAS, mode: "insensitive" as const };
+  const where = { name: igual };
+  // Q700: a renomeada continua sendo a dela, pelo nome de origem.
+  const achada =
+    (await tx.productCategory.findFirst({ where: { origin_name: igual }, select: { id: true } })) ??
+    (await tx.productCategory.findFirst({ where, select: { id: true } }));
   if (achada) return achada.id;
   await tx.productCategory.createMany({ data: [scoped({ name: CATEGORIA_MAQUINAS })], skipDuplicates: true });
   return (await tx.productCategory.findFirstOrThrow({ where, select: { id: true } })).id;

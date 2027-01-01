@@ -23,6 +23,10 @@ export const ACOES_DO_HISTORICO = {
   "segmento.editar": "Renomeou um segmento",
   "segmento.arquivar": "Arquivou um segmento",
   "segmento.reativar": "Reativou um segmento",
+  "categoria.criar": "Criou uma categoria",
+  "categoria.editar": "Renomeou uma categoria",
+  "categoria.arquivar": "Arquivou uma categoria",
+  "categoria.reativar": "Reativou uma categoria",
   "produto.converter_unidade": "Converteu a unidade de um produto",
   "apresentacao.criar": "Criou uma apresentação",
   "apresentacao.editar": "Editou uma apresentação",
@@ -339,6 +343,8 @@ export function linkDoAlvo(targetType: string, targetId: string | null): string 
       return targetId ? `/emporio/produtos/${targetId}` : null;
     case "segmento":
       return "/emporio/produtos/segmentos";
+    case "categoria":
+      return "/emporio/produtos/categorias";
     case "maquina":
       return targetId ? `/emporio/maquinas-usadas/${targetId}` : null;
     case "compra":
