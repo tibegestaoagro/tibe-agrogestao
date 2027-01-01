@@ -150,14 +150,15 @@ Cada "não" vale nos dois lados: a lista não mostra e a action recusa com uma f
 
 ### 4. Entrada pela nota
 
-- **Q714.** Só a linha "Uso e consumo" de uma NF-e (classe Tributado ou ST) ganha o campo opcional "Produto", que
-  lista só produtos de uso e consumo, e o campo "Embalagem", como na linha de mercadoria. "Outra despesa", CT-e e
-  NFS-e não mudam.
+- **Q714.** Só a linha "Uso e consumo" de uma NF-e (classe Tributado ou ST) ganha um campo opcional que
+  lista só produtos de uso e consumo, e o campo "Embalagem", como na linha de mercadoria. Na tela ele se chama
+  "Material", porque a linha já tem um campo "Produto" (Tributado ou ST). "Outra despesa", CT-e e NFS-e não mudam.
 - Sem produto, a linha é gravada como hoje. Com produto:
   - a conta a pagar, o centro de custo e a classe não mudam (o dinheiro segue igual);
   - entra no estoque da loja a quantidade da nota vezes a embalagem (ou vezes 1, sem embalagem), com a mesma regra
     de quantidade inteira da mercadoria;
-  - a entrada é um movimento `compra` sem custo, na data da compra, ligado ao item da nota;
+  - a entrada é um movimento `compra` sem custo, na data da compra com a hora do lançamento (Q298), ligado ao item
+    da nota;
   - a entrada acontece ao lançar, qualquer que seja a resposta de "a mercadoria já chegou" (não há compra para
     receber depois).
 - "Voltar a nota para pendente" e "Corrigir lançamento" cancelam essas entradas junto, mesmo que o saldo fique
