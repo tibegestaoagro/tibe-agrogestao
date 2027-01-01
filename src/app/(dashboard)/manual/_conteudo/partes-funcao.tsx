@@ -302,8 +302,8 @@ export function ParteVendedor() {
       <Chamada tipo="atencao">
         <p>
           Algumas coisas o Dono pode liberar só para você: devolver e trocar, lançar compra, fazer contagem, registrar
-          perda, depositar cheque e cadastrar produto. Se o botão não aparece ou o sistema
-          recusa, é porque essa permissão está desligada. Peça ao Dono.
+          perda, depositar cheque e cadastrar produto. Também pode liberar a chave <strong>Registrar uso de material</strong>,
+          que vem desmarcada. Se o botão não aparece ou o sistema recusa, é porque essa permissão está desligada. Peça ao Dono.
         </p>
       </Chamada>
 

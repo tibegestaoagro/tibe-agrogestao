@@ -19,6 +19,7 @@ const LINHAS: { acao: string; dono: Celula; gestor: Celula; vendedor: Celula; ca
   { acao: "Devolver e trocar", dono: "sim", gestor: "sim", vendedor: "chave", caixa: "nao" },
   { acao: "Lançar compra", dono: "sim", gestor: "sim", vendedor: "chave", caixa: "nao" },
   { acao: "Contagem de estoque, perda e estoque inicial", dono: "sim", gestor: "sim", vendedor: "chave", caixa: "nao" },
+  { acao: "Registrar uso de material", dono: "sim", gestor: "sim", vendedor: "chave", caixa: "nao" },
   { acao: "Registrar produção", dono: "sim", gestor: "sim", vendedor: "chave", caixa: "nao" },
   { acao: "Depositar cheque", dono: "sim", gestor: "sim", vendedor: "chave", caixa: "nao" },
   { acao: "Cadastrar e editar produto", dono: "sim", gestor: "sim", vendedor: "chave", caixa: "nao" },

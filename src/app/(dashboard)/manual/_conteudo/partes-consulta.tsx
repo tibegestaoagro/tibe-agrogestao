@@ -105,7 +105,7 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
   },
   {
     pergunta: "Como dar mais permissão ao Vendedor?",
-    resposta: <>Na <Link className="underline" href={`${BASE_DO_EMPORIO}/equipe`}>Equipe</Link>, o Dono ou o Gerente geral ligam as chaves dele: devolver e trocar, lançar compra, contagem, perda, estoque inicial, produção, depositar cheque e cadastrar produto. Cancelar venda e dar desconto acima do limite não têm chave: o desconto acima do limite o Vendedor pede a um gestor, que digita o PIN dele; para cancelar, promova a Gestor.</>,
+    resposta: <>Na <Link className="underline" href={`${BASE_DO_EMPORIO}/equipe`}>Equipe</Link>, o Dono ou o Gerente geral ligam as chaves dele: devolver e trocar, lançar compra, contagem, perda, estoque inicial, produção, depositar cheque, cadastrar produto e <strong>Registrar uso de material</strong> (para o material de uso e consumo). Todas vêm desmarcadas. Cancelar venda e dar desconto acima do limite não têm chave: o desconto acima do limite o Vendedor pede a um gestor, que digita o PIN dele; para cancelar, promova a Gestor.</>,
   },
   {
     pergunta: "Por que o PIX foi recusado?",
