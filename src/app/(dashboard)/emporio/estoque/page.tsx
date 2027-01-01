@@ -154,7 +154,7 @@ export default async function EstoquePage({
         titulo="Estoque"
         ajuda={
           aba === "uso-e-consumo"
-            ? "O saldo de cada loja, só em quantidade. Para dar entrada, lance a nota com o destino Uso e consumo e escolha o produto."
+            ? "O saldo de cada loja, só em quantidade. Para dar entrada, lance a nota com o destino Uso e consumo e escolha o Material."
             : "O saldo de cada loja, somado das entradas e saídas. Para dar entrada, registre uma compra."
         }
         acoes={temSegmento && veValor && lojas.length > 0 ? <BotaoImprimirLista href={hrefDaFolha} /> : undefined}

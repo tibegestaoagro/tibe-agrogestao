@@ -357,6 +357,53 @@ async function main() {
       const naLista = await P.shoppingItem.count({ where: { tenant_id: tenantId, product_id: p.uso_consumo.productId } });
       check("o material não entrou na Lista", naLista === 0, j(naLista));
     });
+
+    await secao("Seção 11: Minha Lista de Compra, anotar e editar (Q727)", async () => {
+      const L: Dado = await import("@/lib/actions/shopping-items");
+      const doEmporio = await produto("Lista emporio", "uso_consumo");
+      const daFazenda = await produto("Lista fazenda", "uso_consumo");
+      await P.emporioProduct.update({ where: { id: daFazenda.id }, data: { created_in_emporio: false } });
+      const comum = await produto("Lista comum", "materia_prima");
+      const anotar = (x: Prod | null, loja?: string, texto = x?.nome ?? `M302 avulso ${(seq += 1)}`) =>
+        L.criarItemAction(db, { description: texto, product_id: x?.productId, establishment_id: loja }, { permitirDuplicata: true });
+      const recusado = (r: Dado, x: Prod) =>
+        recusaDoUso(r, `${x.nome} é material de uso e consumo e não vai para a Lista de compra.`, "product_id") && r.field === "product_id";
+      const produtoDoItem = async (id: string) => (await P.shoppingItem.findFirst({ where: { id, tenant_id: tenantId } }))?.product_id;
+
+      let r = await anotar(doEmporio, L1);
+      check("anotar material do Empório em item de loja: recusado", recusado(r, doEmporio), j(r));
+      r = await anotar(doEmporio);
+      check("anotar material criado no Empório sem loja: recusado", recusado(r, doEmporio), j(r));
+      r = await anotar(daFazenda, L1);
+      check("produto da fazenda que também é material, em item de loja: recusado", recusado(r, daFazenda), j(r));
+      r = await anotar(daFazenda);
+      check("produto da fazenda que também é material, em item da fazenda: passa", r.ok === true, j(r));
+      r = await anotar(comum, L1);
+      check("matéria-prima em item de loja: passa", r.ok === true, j(r));
+
+      const naLoja = await anotar(null, L1);
+      const naFazenda = await anotar(null);
+      if (!naLoja.ok || !naFazenda.ok) throw new Error(`itens: ${j([naLoja, naFazenda])}`);
+      r = await L.atualizarItemAction(db, naLoja.data.id, { product_id: daFazenda.productId });
+      check("editar item de loja para o material: recusado", recusado(r, daFazenda), j(r));
+      check("e o item segue sem produto", (await produtoDoItem(naLoja.data.id)) === null);
+      r = await L.atualizarItemAction(db, naFazenda.data.id, { product_id: doEmporio.productId });
+      check("editar item da fazenda para o material criado no Empório: recusado", recusado(r, doEmporio), j(r));
+      r = await L.atualizarItemAction(db, naFazenda.data.id, { product_id: daFazenda.productId });
+      check("editar item da fazenda para o material que é da fazenda: passa", r.ok === true, j(r));
+      await P.shoppingItem.update({ where: { id: naLoja.data.id }, data: { product_id: doEmporio.productId } });
+      r = await L.atualizarItemAction(db, naLoja.data.id, { notes: "item antigo" });
+      check("editar outro campo de um item antigo com material: passa", r.ok === true, j(r));
+
+      await P.shoppingItem.update({ where: { id: naLoja.data.id }, data: { status: "comprado" } });
+      const antes = await P.shoppingItem.count({ where: { tenant_id: tenantId } });
+      r = await L.repetirItemAction(db, naLoja.data.id);
+      check("repetir item de loja cujo produto virou material: recusado", recusado(r, doEmporio), j(r));
+      check("e nenhum item novo nasce", (await P.shoppingItem.count({ where: { tenant_id: tenantId } })) === antes);
+      await P.shoppingItem.update({ where: { id: naFazenda.data.id }, data: { status: "comprado" } });
+      r = await L.repetirItemAction(db, naFazenda.data.id);
+      check("repetir item da fazenda com material que é da fazenda: passa", r.ok === true && r.data.product_id === daFazenda.productId, j(r));
+    });
   } finally {
     for (const id of tenantIds) {
       // As referências com Restrict saem antes; o resto vai junto com o tenant.

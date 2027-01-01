@@ -48,7 +48,7 @@ type ProdutoDaApi = {
   saldo_total: number | null;
 };
 
-type ProdutoDoEmporio = { product_id: string; name: string; base_unit: string };
+type ProdutoDoEmporio = { product_id: string; name: string; base_unit: string; kind: string };
 
 const SEM_PRODUTO = "__sem_produto__";
 
@@ -109,7 +109,10 @@ export default function MateriaisParaLista({ materiais }: { materiais: Material[
       if (!vivo) return;
       if (r.ok) {
         setProdutosDaLoja(
-          r.data.map((p) => ({ id: p.product_id, name: p.name, unit: p.base_unit, saldo_total: null })),
+          // Q727: o material de uso e consumo não vai para a Lista de compra.
+          r.data
+            .filter((p) => p.kind !== "uso_consumo")
+            .map((p) => ({ id: p.product_id, name: p.name, unit: p.base_unit, saldo_total: null })),
         );
       } else {
         setProdutosDaLoja([]);

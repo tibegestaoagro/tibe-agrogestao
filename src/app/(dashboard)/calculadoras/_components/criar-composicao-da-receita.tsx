@@ -34,7 +34,7 @@ export type ReceitaParaComposicao = {
   ingredientes: { nome: string; quantidadeKg: number }[];
 };
 
-type ProdutoDoEmporio = { id: string; name: string; base_unit: string };
+type ProdutoDoEmporio = { id: string; name: string; base_unit: string; kind: string };
 
 const ESCOLHER = "__escolher__";
 
@@ -72,7 +72,8 @@ export default function CriarComposicaoDaReceita({ receita }: { receita: Receita
     let vivo = true;
     apiGet<ProdutoDoEmporio[]>("/api/v1/emporio/products").then((r) => {
       if (!vivo) return;
-      if (r.ok) setProdutos(r.data.filter((p) => p.base_unit === "quilograma"));
+      // Q713: o material de uso e consumo não entra em composição.
+      if (r.ok) setProdutos(r.data.filter((p) => p.base_unit === "quilograma" && p.kind !== "uso_consumo"));
       else {
         setProdutos([]);
         aviso.erro(r.message);

@@ -4507,7 +4507,7 @@ export const GROUPS: Group[] = [
         path: "/api/v1/shopping-items",
         auth: "Sessão · rebanho:write · perfil fazenda ou emporio",
         description:
-          "Anota um item. Só description é obrigatória. `establishment_id` (opcional) liga o item a uma loja do Empório visível ao usuário (404 no campo se não for); junto com `property_id`, 422 no campo `establishment_id`. Item parecido já pendente é recusado com ITEM_JA_NA_LISTA (409) para que a pergunta do §19.7 possa ser feita; repetir com permitir_duplicata: true adiciona assim mesmo.",
+          "Anota um item. Só description é obrigatória. `establishment_id` (opcional) liga o item a uma loja do Empório visível ao usuário (404 no campo se não for); junto com `property_id`, 422 no campo `establishment_id`. Item parecido já pendente é recusado com ITEM_JA_NA_LISTA (409) para que a pergunta do §19.7 possa ser feita; repetir com permitir_duplicata: true adiciona assim mesmo. Material de uso e consumo é 422 `PRODUTO_DE_USO_E_CONSUMO` no campo `product_id` em item de loja, e também sem loja quando o produto foi criado no Empório (produto da fazenda que também é material continua aceito em item da fazenda).",
         request: `{ "description": "Sal mineral", "quantity": 10, "unit": "saca", "priority": "urgente" }`,
         response: `201
 { "data": { "id": "cl...", "description": "Sal mineral", "quantity": 10, "unit": "saca", "priority": "urgente", "status": "pendente", "negotiation_id": null }, "meta": {} }`,
@@ -4517,7 +4517,7 @@ export const GROUPS: Group[] = [
         path: "/api/v1/shopping-items/:id",
         auth: "Sessão · rebanho:write · perfil fazenda ou emporio",
         description:
-          "Sem acao, edita os campos que vierem (a quantidade pode chegar depois). acao=concluir tira da lista sem gerar nada. acao=repetir cria um item novo igual, sem tocar no antigo. Item que já saiu da lista não é editável (NOT_EDITABLE).",
+          "Sem acao, edita os campos que vierem (a quantidade pode chegar depois). acao=concluir tira da lista sem gerar nada. acao=repetir cria um item novo igual, sem tocar no antigo. Item que já saiu da lista não é editável (NOT_EDITABLE). Mandar `product_id` de material de uso e consumo segue a regra do POST (422 `PRODUTO_DE_USO_E_CONSUMO` no campo `product_id`), pela loja que o item já tem. A mesma recusa vale em `acao=repetir`, pelo produto e pela loja do item repetido.",
         request: `{ "acao": "concluir" }`,
         response: `200
 { "data": { "id": "cl...", "description": "Sal mineral", "status": "comprado", "priority": "urgente" }, "meta": {} }`,

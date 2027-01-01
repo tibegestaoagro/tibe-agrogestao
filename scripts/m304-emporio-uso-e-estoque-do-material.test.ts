@@ -619,6 +619,43 @@ async function main() {
       }
     });
 
+    await secao("8b. primeiros passos: o material não conta no estoque inicial (Q720)", async () => {
+      const Passos: Dado = await import("@/lib/actions/emporio-primeiros-passos");
+      const passoDa = async (loja: string) => {
+        const r = await agir(Passos, "primeirosPassosAction", db, dono);
+        if (!r.ok) throw new Error(`primeiros passos: ${j(r)}`);
+        return r.data.establishments.find((e: Dado) => e.establishment_id === loja).steps.find((s: Dado) => s.key === "estoque_inicial");
+      };
+      const implantar = async (loja: string, tipo: "venda" | "uso_consumo", unit_cost?: number) => {
+        const p = await mkProduto("Passo", tipo);
+        const r = await Est.implantarEstoqueAction(db, dono, { establishment_id: loja, emporio_product_id: p.id, sealed: [], loose_qty: 5, unit_cost });
+        if (!r.ok) throw new Error(`implantar: ${j(r)}`);
+      };
+
+      const Mista = await mkLoja("Loja Mista M304");
+      await implantar(Mista, "venda", 4);
+      await implantar(Mista, "uso_consumo");
+      const mista = await passoDa(Mista);
+      check("mercadoria com custo e material: passo feito, sem aviso", mista.done === true && mista.detail === undefined, j(mista));
+
+      const SoMaterial = await mkLoja("Loja Material M304");
+      await implantar(SoMaterial, "uso_consumo");
+      const so = await passoDa(SoMaterial);
+      check("só material: passo pendente, sem aviso de custo", so.done === false && so.detail === undefined, j(so));
+
+      const SemCusto = await mkLoja("Loja Sem Custo M304");
+      await implantar(SemCusto, "venda");
+      await implantar(SemCusto, "uso_consumo");
+      const sem = await passoDa(SemCusto);
+      check("mercadoria sem custo continua acusada", sem.done === false && sem.detail === "1 produto sem custo", j(sem));
+
+      const DaFazenda = await mkLoja("Loja Fazenda M304");
+      const solto = await P.product.create({ data: { tenant_id: t.id, name: "Produto da fazenda M304", unit: "unidade", category_id: categoria.id } });
+      await P.stockMovement.create({ data: { tenant_id: t.id, product_id: solto.id, establishment_id: DaFazenda, movement_type: "implantacao", quantity: 1, occurred_at: new Date() } });
+      const faz = await passoDa(DaFazenda);
+      check("produto sem cadastro no Empório continua contando", faz.done === false && faz.detail === "1 produto sem custo", j(faz));
+    });
+
     // 9 -------------------------------------------------------------------------------------------------------
     await secao("9. o dinheiro não muda com material com saldo na loja (Review Focus 5)", async () => {
       // as seções anteriores registraram uma perda de mercadoria: a base é relida sem o material
