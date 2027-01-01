@@ -21,6 +21,7 @@ export function LojaFiltro({
   loja,
   caminho,
   preservar = {},
+  valorDeTodas,
 }: {
   lojas: { id: string; name: string }[];
   loja: string;
@@ -28,13 +29,16 @@ export function LojaFiltro({
   caminho: string;
   /** O que a troca de loja mantém na URL (o período e o cartão ativo do A receber e do A pagar). */
   preservar?: Record<string, string | undefined>;
+  /** Q697: o `loja=` de "Todas as lojas" onde a URL sem loja significa a loja padrão. */
+  valorDeTodas?: string;
 }) {
   const router = useRouter();
 
   function ir(nova: string) {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(preservar)) if (v) p.set(k, v);
-    if (nova) p.set("loja", nova);
+    const valor = nova || valorDeTodas;
+    if (valor) p.set("loja", valor);
     const s = p.toString();
     router.push(s ? `${caminho}?${s}` : caminho);
   }

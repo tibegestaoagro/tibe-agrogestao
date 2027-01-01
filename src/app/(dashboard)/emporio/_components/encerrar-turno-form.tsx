@@ -30,11 +30,14 @@ export function EncerrarTurnoForm({
   caixaId,
   caixaNome,
   esperadoCent,
+  pedeConfirmacao,
 }: {
   turnoId: string;
   caixaId: string;
   caixaNome: string;
   esperadoCent: number;
+  /** Q695: a loja pede a confirmação de quem recebe o malote. */
+  pedeConfirmacao: boolean;
 }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -222,7 +225,11 @@ export function EncerrarTurnoForm({
             label="Malote (R$)"
             id={err.idDe("malote_amount")}
             error={err.erros.malote_amount}
-            hint="O que vai para o gerente. Em branco, nada vai: tudo fica de troco."
+            hint={
+              pedeConfirmacao
+                ? "O que vai para o gerente. Em branco, nada vai: tudo fica de troco. O malote fica aguardando até alguém confirmar o valor recebido."
+                : "O que vai para o gerente. Em branco, nada vai: tudo fica de troco."
+            }
           >
             {({ id, ...aria }) => (
               <MoneyInput

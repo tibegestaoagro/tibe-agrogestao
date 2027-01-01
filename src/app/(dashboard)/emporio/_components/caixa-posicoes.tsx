@@ -1,14 +1,12 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
-import { listarEstabelecimentosAction, type Ator } from "@/lib/actions/emporio-catalogo";
+import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { lerResumoHojeAction } from "@/lib/actions/emporio-financeiro";
 import { emOrdem } from "@/lib/emporio/periodo";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PosicoesTabela } from "./financeiro-extrato";
 import { JuntarLugaresForm } from "./financeiro-extrato-consolidado";
-import { LojaFiltro } from "./loja-filtro";
 
 const DIA_MS = 86_400_000;
-const CAMINHO = "/emporio/caixa";
 const CAMINHO_DO_EXTRATO = "/emporio/caixa/extrato";
 // Ida e volta: `2026-02-31` passa pelo regex e o V8 rola para março, então a data volta diferente.
 export const ehData = (s: string | undefined): s is string =>
@@ -43,21 +41,16 @@ export async function CaixaPosicoes({
   user,
   q,
   empresa = "",
-  paginas = {},
+  loja = "",
 }: {
   db: TenantPrismaClient;
   user: Ator;
   q: FiltrosDaPosicao;
   /** A empresa escolhida na página ("" = todas): vai ao servidor como `company_id`, que recorta os números. */
   empresa?: string;
-  paginas?: Record<string, string | undefined>;
+  /** A loja já resolvida pela página (Q697); "" = todas. */
+  loja?: string;
 }) {
-  const lojasRes = await listarEstabelecimentosAction(db, user);
-  // Com empresa escolhida, só as lojas dela: a de outra empresa o servidor recusaria (404).
-  const lojas = lojasRes.ok
-    ? lojasRes.data.filter((l) => !empresa || l.company_id === empresa).map((l) => ({ id: l.id, name: l.name }))
-    : [];
-  const loja = lojas.some((l) => l.id === q.loja) ? (q.loja as string) : "";
   const resumo = await lerResumoHojeAction(db, user, { establishment_id: loja || undefined, company_id: empresa || undefined });
   const posicoes = resumo.ok ? resumo.data.positions : [];
 
@@ -86,7 +79,6 @@ export async function CaixaPosicoes({
         O saldo de cada lugar é a soma dos movimentos. Escolha uma gaveta, a gerência ou uma conta para ver o extrato do
         período.
       </p>
-      <LojaFiltro lojas={lojas} loja={loja} caminho={CAMINHO} preservar={paginas} />
 
       {resumo.ok ? (
         <PosicoesTabela

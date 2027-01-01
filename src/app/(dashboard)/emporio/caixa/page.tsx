@@ -5,7 +5,10 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode, soOProprioTurno } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { listarContasAction, lerCaixaAction, listarBoletosAction, transferenciaEhEntreEmpresas } from "@/lib/actions/emporio-caixa";
-import { listarEntregasAction } from "@/lib/actions/emporio-turno";
+import { listarEntregasAction, listarTurnosAction, type EntregaView } from "@/lib/actions/emporio-turno";
+import { lerConfiguracoesAction } from "@/lib/actions/emporio-configuracoes";
+import { LojaFiltro } from "../_components/loja-filtro";
+import { DesfazerSangriaBotao } from "../_components/desfazer-sangria-botao";
 import { estadoDaParcela } from "@/lib/actions/emporio-conferencia-cartao";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
@@ -46,7 +49,6 @@ import { BoletosLista } from "../_components/boletos-lista";
 import { ConferirGavetaForm } from "../_components/conferir-gaveta-form";
 import { AbrirTurnoForm } from "../_components/abrir-turno-form";
 import { SangriaForm } from "../_components/sangria-form";
-import { PassarGavetaForm } from "../_components/passar-gaveta-form";
 import { EncerrarTurnoForm } from "../_components/encerrar-turno-form";
 import { Paginacao, paginaDaUrl } from "../_components/paginacao";
 import { PaginacaoDaUrl } from "../_components/paginacao-da-url";
@@ -55,7 +57,7 @@ import { ConfirmarEntregaForm } from "../_components/confirmar-entrega-form";
 import { TransferirCaixaForm, type LojaDaTarifa, type PontaOpcao } from "../_components/transferir-caixa-form";
 import { ORIGEM_CAIXA_ROTULO } from "../_components/venda-rotulos";
 import { AbasDaTela } from "../_components/abas-da-tela";
-import { abaDoCaixa, abasDoCaixa, enderecoDoCaixa, ROTULO_DA_ABA_DO_CAIXA } from "@/lib/emporio/dinheiro-telas";
+import { abaDoCaixa, abasDoCaixa, enderecoDoCaixa, lojaDoCaixa, ROTULO_DA_ABA_DO_CAIXA } from "@/lib/emporio/dinheiro-telas";
 
 /** Data de calendário "AAAA-MM-DD" como "DD/MM/AAAA", sem passar por fuso. */
 const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
@@ -66,7 +68,16 @@ const DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
   timeStyle: "short",
 });
 
+const HORA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", timeStyle: "short" });
+
 const POR_PAGINA_CAIXA = 20;
+
+/** Q695, Q703: a desfeita vence; "Entrou na hora" é a que ninguém precisou conferir. */
+function seloDaSangria(e: EntregaView): { rotulo: string; variante: "green" | "amber" | "gray" } {
+  if (e.status === "undone") return { rotulo: "Desfeita", variante: "gray" };
+  if (e.status === "pending") return { rotulo: "Aguardando", variante: "amber" };
+  return { rotulo: e.auto_confirmed ? "Entrou na hora" : "Confirmada", variante: "green" };
+}
 
 export default async function CaixaPage({
   searchParams,
@@ -117,9 +128,21 @@ export default async function CaixaPage({
     : { empresas: [], empresa: "" };
   const companyId = empresa || undefined;
 
-  const [caixaRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId] = await Promise.all([
-    lerCaixaAction(db, user, { mov_page: paginaMov, mov_per_page: porPaginaMov, mov_order: ordemMov, company_id: companyId }),
+  // Q697: a página inteira abre numa loja. Arquivadas não vêm, e a empresa da URL corta as outras.
+  const [estabelecimentosRes, configuracoesRes] = await Promise.all([
+    listarEstabelecimentosAction(db, user),
+    lerConfiguracoesAction(db, user),
+  ]);
+  const estabelecimentos = estabelecimentosRes.ok ? estabelecimentosRes.data : [];
+  const lojasDaPagina = estabelecimentos.filter((l) => !empresa || l.company_id === empresa);
+  const loja = lojaDoCaixa(q.loja, lojasDaPagina, configuracoesRes.ok ? configuracoesRes.data.main_establishment_id : null);
+  const lojaId = loja || undefined;
+
+  const [caixaRes, contasRes, contasDaLojaRes, contasDoBanco, implantados, comTurno, entregasRes, entregasDaRedeRes, turnosRes, padraoId] = await Promise.all([
+    lerCaixaAction(db, user, { mov_page: paginaMov, mov_per_page: porPaginaMov, mov_order: ordemMov, company_id: companyId, establishment_id: lojaId }),
     veContas ? listarContasAction(db, user, { incluir_arquivadas: true, company_id: companyId }) : Promise.resolve(null),
+    // Q698: as contas que a loja escolhida mostra. A lista inteira segue servindo a transferência e o PIX.
+    veContas && lojaId ? listarContasAction(db, user, { incluir_arquivadas: true, company_id: companyId, establishment_id: lojaId }) : Promise.resolve(null),
     // Depositar cheque é do Vendedor com a chave, que não lista contas
     // pela action (é do Gestor para cima): aqui só id e nome, para escolher o destino.
     db.bankAccount.findMany({
@@ -133,7 +156,11 @@ export default async function CaixaPage({
     }),
     // O saldo inicial de um caixa só vale antes do primeiro turno: quem já teve turno não o recebe.
     ehGestor ? db.cashSession.findMany({ select: { cash_register_id: true }, distinct: ["cash_register_id"] }) : Promise.resolve([]),
-    ehGestor || ehDinheiro ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA, company_id: companyId }) : Promise.resolve(null),
+    ehGestor || ehDinheiro ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA, company_id: companyId, establishment_id: lojaId }) : Promise.resolve(null),
+    // Só o total: o que espera em outras lojas não pode sumir com a loja escolhida.
+    (ehGestor || ehDinheiro) && lojaId ? listarEntregasAction(db, user, { status: "pending", company_id: companyId }) : Promise.resolve(null),
+    // As sangrias de cada turno aberto, para a lista com o "Desfazer" (Q703).
+    listarTurnosAction(db, user, { status: "open", establishment_id: lojaId }),
     idDoClientePadrao(db),
   ]);
   const caixa = caixaRes.ok
@@ -151,6 +178,12 @@ export default async function CaixaPage({
   const totalAReceber = caixa.card_receivables.reduce((s, p) => s + Math.round(p.effective_net * 100), 0) / 100;
   const nomeDaLojaCheque = (id: string) => caixa.drawers.find((d) => d.establishment_id === id)?.name ?? "Loja";
 
+  const todasAsContas = contasRes && contasRes.ok ? contasRes.data : [];
+  const todasAsContasAtivas = todasAsContas.filter((c) => !c.archived_at);
+  // O que a tela mostra: com loja, só as contas que valem para ela.
+  const contas = lojaId ? (contasDaLojaRes && contasDaLojaRes.ok ? contasDaLojaRes.data : []) : todasAsContas;
+  const contasAtivas = contas.filter((c) => !c.archived_at);
+
   // A gaveta não transfere mais: o lugar da loja é a gerência (só o Gestor dela enxerga o saldo).
   const origens: PontaOpcao[] = [
     ...caixa.drawers
@@ -159,8 +192,9 @@ export default async function CaixaPage({
         valor: `gerencia:${d.establishment_id}`,
         rotulo: `Com a gerência: ${d.name} (${reaisBr(d.manager_balance ?? 0)})`,
       })),
+    // O formulário de transferir não é filtrado pela loja (Q697): dá para levar de uma loja a outra.
     ...(ehConta
-      ? caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` }))
+      ? todasAsContasAtivas.map((c) => ({ valor: `conta:${c.id}`, rotulo: `Conta: ${c.name} (${reaisBr(c.balance)})` }))
       : []),
   ];
   const destinos: PontaOpcao[] = [
@@ -172,15 +206,12 @@ export default async function CaixaPage({
       .filter((c) => !empresa || c.company_id === null || c.company_id === empresa)
       .map((c) => ({ valor: `conta:${c.id}`, rotulo: `Conta: ${c.name}` })),
   ];
-  const contas = contasRes && contasRes.ok ? contasRes.data : [];
-  const contasAtivas = contas.filter((c) => !c.archived_at);
 
   // Tarifa da transferência: a loja que leva a despesa é uma da empresa da conta de origem (só se escolhe com mais de uma).
-  const lojasRes = ehConta ? await listarEstabelecimentosAction(db, user) : null;
   const lojasDaTarifa: Record<string, LojaDaTarifa[]> = {};
-  if (lojasRes && lojasRes.ok) {
-    for (const c of contasAtivas) {
-      lojasDaTarifa[c.id] = lojasRes.data
+  if (ehConta) {
+    for (const c of todasAsContasAtivas) {
+      lojasDaTarifa[c.id] = estabelecimentos
         .filter((l) => c.company_id && l.company_id === c.company_id)
         .map((l) => ({ id: l.id, name: l.name }));
     }
@@ -194,7 +225,7 @@ export default async function CaixaPage({
   const aba = abaDoCaixa(q.aba, visiveis, ehDinheiro);
 
   // Só a aba que usa a leitura a faz.
-  const boletosRes = aba === "receber" ? await listarBoletosAction(db, user, { status: "aberto", company_id: companyId }) : null;
+  const boletosRes = aba === "receber" ? await listarBoletosAction(db, user, { status: "aberto", company_id: companyId, establishment_id: lojaId }) : null;
 
   // Limites bancários: do Dono e do Gerente geral, como o cadastro da conta.
   const limitesDasContas = ehConta && aba === "contas"
@@ -214,6 +245,7 @@ export default async function CaixaPage({
           de: new Date(`${periodo.de}T00:00:00Z`),
           ate: new Date(`${periodo.ate}T00:00:00Z`),
           company_id: empresa || undefined,
+          establishment_id: lojaId,
         })
       : null;
 
@@ -232,23 +264,34 @@ export default async function CaixaPage({
     return `/emporio/caixa?${texto}`;
   };
   const aguardando = entregasRes && entregasRes.ok ? entregasRes.data.total : 0;
+  // A loja vai como está na URL ("todas" inclusive), nunca a resolvida.
   const hrefDaAba = (valor: (typeof visiveis)[number]) =>
-    enderecoDoCaixa(valor, {
-      empresa: empresa || undefined,
-      loja: q.loja,
-      de: q.de,
-      ate: q.ate,
-      ordem_mov: ordemMov !== "desc" ? ordemMov : undefined,
-      por_pagina_mov: porPaginaMov !== POR_PAGINA_CAIXA ? String(porPaginaMov) : undefined,
-    });
+    enderecoDoCaixa(
+      valor,
+      {
+        empresa: empresa || undefined,
+        de: q.de,
+        ate: q.ate,
+        ordem_mov: ordemMov !== "desc" ? ordemMov : undefined,
+        por_pagina_mov: porPaginaMov !== POR_PAGINA_CAIXA ? String(porPaginaMov) : undefined,
+      },
+      q.loja,
+    );
+  const entregasDaRede = entregasDaRedeRes && entregasDaRedeRes.ok ? entregasDaRedeRes.data.total : 0;
+  const emOutrasLojas = lojaId ? Math.max(0, entregasDaRede - aguardando) : 0;
+  const sangriasDoTurno = new Map(
+    (turnosRes.ok ? turnosRes.data : []).map((t) => [t.id, t.handovers.filter((h) => h.kind === "sangria")] as const),
+  );
+  const cartoes = loja ? caixa.drawers.filter((d) => d.establishment_id === loja) : caixa.drawers;
   // A action já filtra pelas lojas em que o ator é gestor (no `where`, antes da paginação).
   const entregas = entregasRes && entregasRes.ok ? entregasRes.data.linhas : [];
   const contaComSaldoInicial = new Set(implantados.flatMap((m) => (m.bank_account_id ? [m.bank_account_id] : [])));
   const nomeDaLoja = new Map(caixa.drawers.map((d) => [d.establishment_id, d.name]));
   const nomeDoCaixa = new Map(caixa.drawers.flatMap((d) => d.registers.map((r) => [r.id, `${r.nome}, ${d.name}`] as const)));
-  const nomeDaConta = new Map(contas.map((c) => [c.id, c.name]));
-  const lojasDaConta = caixa.drawers.map((d) => ({ id: d.establishment_id, name: d.name }));
-  const contaPixDaLoja = (lojaId: string) => contas.find((c) => c.pix_establishment_ids.includes(lojaId)) ?? null;
+  const nomeDaConta = new Map(todasAsContas.map((c) => [c.id, c.name]));
+  const lojasDoPixDaConta = caixa.drawers.map((d) => ({ id: d.establishment_id, name: d.name }));
+  const lojasDasContas = estabelecimentos.map((l) => ({ id: l.id, name: l.name, company_id: l.company_id }));
+  const contaPixDaLoja = (id: string) => todasAsContas.find((c) => c.pix_establishment_ids.includes(id)) ?? null;
 
   return (
     <div className="space-y-8">
@@ -266,11 +309,29 @@ export default async function CaixaPage({
 
       {ehDinheiro && empresasAtivas.length > 1 && (
         <div className="space-y-1">
-          <EmpresaFiltro empresas={empresasAtivas} empresa={empresa} caminho="/emporio/caixa" preservar={{ aba, de: q.de, ate: q.ate }} />
+          {/* Loja é da empresa: trocar de empresa volta à loja padrão, salvo "todas". */}
+          <EmpresaFiltro empresas={empresasAtivas} empresa={empresa} caminho="/emporio/caixa" preservar={{ aba, de: q.de, ate: q.ate, loja: q.loja === "todas" ? "todas" : undefined }} />
           <p className="text-xs text-texto-secundario">
             A empresa recorta tudo o que é dinheiro nesta tela: saldos, extrato, disponibilidades, caixas das lojas, contas, cartões, cheques, boletos, entregas, movimentos, transferências e os destinos do formulário de transferir.
           </p>
         </div>
+      )}
+
+      {lojasDaPagina.length > 0 && (
+        <LojaFiltro
+          lojas={lojasDaPagina.map((l) => ({ id: l.id, name: l.name }))}
+          loja={loja}
+          caminho="/emporio/caixa"
+          valorDeTodas="todas"
+          preservar={{
+            aba,
+            empresa: empresa || undefined,
+            de: q.de,
+            ate: q.ate,
+            ordem_mov: ordemMov !== "desc" ? ordemMov : undefined,
+            por_pagina_mov: porPaginaMov !== POR_PAGINA_CAIXA ? String(porPaginaMov) : undefined,
+          }}
+        />
       )}
 
       <AbasDaTela
@@ -283,35 +344,28 @@ export default async function CaixaPage({
         }))}
       />
 
+      {aba === "contas" && ehDinheiro && <CaixaPosicoes db={db} user={user} q={q} empresa={empresa} loja={loja} />}
+
       {aba === "contas" && ehDinheiro && (
-        <CaixaPosicoes
+        <DisponibilidadesSecao
           db={db}
           user={user}
-          q={q}
           empresa={empresa}
-          paginas={{
-            aba,
-            empresa: empresa || undefined,
-            pagina_ent: paginaEnt > 1 ? String(paginaEnt) : undefined,
-            pagina_mov: paginaMov > 1 ? String(paginaMov) : undefined,
-            ordem_mov: ordemMov !== "desc" ? ordemMov : undefined,
-            por_pagina_mov: porPaginaMov !== POR_PAGINA_CAIXA ? String(porPaginaMov) : undefined,
-          }}
+          loja={loja}
+          contasDaLoja={new Set(contasAtivas.map((c) => c.id))}
         />
       )}
-
-      {aba === "contas" && ehDinheiro && <DisponibilidadesSecao db={db} user={user} empresa={empresa} />}
 
       {aba === "gavetas" && (
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Caixas de cada loja</h2>
-        {caixa.drawers.length === 0 ? (
+        {cartoes.length === 0 ? (
           <EmptyState titulo="Nenhuma loja disponível">
             Cadastre uma loja em Lojas para ter caixas.
           </EmptyState>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
-            {caixa.drawers.map((d) => {
+            {cartoes.map((d) => {
               const pix = contaPixDaLoja(d.establishment_id);
               const gestorDaLoja = pode(papel, "gestor_da_loja", d.establishment_id);
               const trabalhaNaLoja = pode(papel, "vendedor_da_loja", d.establishment_id);
@@ -330,6 +384,7 @@ export default async function CaixaPage({
                   <ul className="divide-y divide-borda rounded-md border border-borda">
                     {d.registers.map((r) => {
                       const turno = r.turno_aberto;
+                      const sangrias = (turno && sangriasDoTurno.get(turno.id)) || [];
                       return (
                         <li key={r.id} className="space-y-2 p-3">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -382,12 +437,6 @@ export default async function CaixaPage({
                                   caixaNome={r.nome}
                                   saldoCent={Math.round(r.saldo * 100)}
                                 />
-                                <PassarGavetaForm
-                                  turnoId={turno.id}
-                                  caixaId={r.id}
-                                  caixaNome={r.nome}
-                                  saldoCent={Math.round(r.saldo * 100)}
-                                />
                                 <ConferirGavetaForm
                                   caixaId={r.id}
                                   caixaNome={r.nome}
@@ -398,6 +447,7 @@ export default async function CaixaPage({
                                   caixaId={r.id}
                                   caixaNome={r.nome}
                                   esperadoCent={Math.round(r.saldo * 100)}
+                                  pedeConfirmacao={d.handover_confirmation_required}
                                 />
                               </>
                             )}
@@ -405,6 +455,36 @@ export default async function CaixaPage({
                               <SaldoInicialForm tipo="caixa" destinoId={r.id} destinoNome={`${r.nome}, ${d.name}`} />
                             )}
                           </div>
+                          {sangrias.length > 0 && (
+                            <div className="border-t border-borda pt-2">
+                              <p className="text-sm font-medium text-texto">Sangrias deste turno</p>
+                              <ul className="divide-y divide-borda">
+                                {sangrias.map((e) => {
+                                  const selo = seloDaSangria(e);
+                                  const podeDesfazer =
+                                    trabalhaNaLoja &&
+                                    e.status !== "undone" &&
+                                    e.session_open &&
+                                    !e.difference &&
+                                    (e.created_by_user_id === user.id || gestorDaLoja);
+                                  return (
+                                    <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                      <div className="min-w-0 text-sm">
+                                        <p className="break-words text-texto">
+                                          <strong>{reaisBr(e.amount)}</strong>, {e.bank_account_name ?? "Gerência da loja"}
+                                        </p>
+                                        <p className="flex flex-wrap items-center gap-2 text-texto-secundario">
+                                          {HORA.format(new Date(e.created_at))}
+                                          <Badge variant={selo.variante}>{selo.rotulo}</Badge>
+                                        </p>
+                                      </div>
+                                      {podeDesfazer && <DesfazerSangriaBotao entregaId={e.id} valor={e.amount} caixaNome={r.nome} />}
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -459,11 +539,13 @@ export default async function CaixaPage({
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-texto">Contas bancárias</h2>
-            {mexeNaConta && <ContaForm lojas={lojasDaConta} empresas={empresasAtivas} />}
+            {mexeNaConta && <ContaForm lojas={lojasDoPixDaConta} lojasDaConta={lojasDasContas} empresas={empresasAtivas} />}
           </div>
           {contas.length === 0 ? (
-            <EmptyState titulo="Nenhuma conta cadastrada">
-              Cadastre uma conta para receber PIX e defina qual loja usa qual.
+            <EmptyState titulo={lojaId && todasAsContas.length > 0 ? "Nenhuma conta nesta loja" : "Nenhuma conta cadastrada"}>
+              {lojaId && todasAsContas.length > 0
+                ? "Escolha Todas as lojas para ver as contas, ou marque esta loja em Lojas desta conta."
+                : "Cadastre uma conta para receber PIX e defina qual loja usa qual."}
             </EmptyState>
           ) : (
             <Table>
@@ -517,7 +599,9 @@ export default async function CaixaPage({
                             <Link href={`/emporio/caixa/conciliacao?conta=${c.id}`}>Conciliar</Link>
                           </Button>
                         )}
-                        {mexeNaConta && !c.archived_at && <ContaForm conta={c} lojas={lojasDaConta} empresas={empresasAtivas} />}
+                        {mexeNaConta && !c.archived_at && (
+                          <ContaForm conta={c} lojas={lojasDoPixDaConta} lojasDaConta={lojasDasContas} empresas={empresasAtivas} />
+                        )}
                         {mexeNaConta && <ContaArquivarBotao contaId={c.id} arquivada={!!c.archived_at} />}
                       </div>
                     </TableCell>
@@ -656,9 +740,10 @@ export default async function CaixaPage({
 
       {aba === "receber" && (
         <BoletosLista
+          key={`${loja}|${empresa}`}
           iniciais={boletosRes && boletosRes.ok ? boletosRes.data : []}
           padraoId={padraoId}
-          loja=""
+          loja={loja}
           contas={contasDoBanco}
           ehDinheiro={ehDinheiro}
           lojasDoGestor={caixa.drawers.filter((d) => pode(papel, "gestor_da_loja", d.establishment_id)).map((d) => d.establishment_id)}
@@ -708,62 +793,68 @@ export default async function CaixaPage({
         </section>
       )}
 
-      {aba === "gavetas" && (ehGestor || ehDinheiro) && (
+      {aba === "gavetas" && emOutrasLojas > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-texto">
+          <span>Há {emOutrasLojas} entrega(s) aguardando em outras lojas.</span>
+          <Link
+            href={enderecoDoCaixa("gavetas", { empresa: empresa || undefined, de: q.de, ate: q.ate }, "todas")}
+            className="font-medium text-texto-marca hover:underline"
+          >
+            Ver todas as lojas
+          </Link>
+        </p>
+      )}
+
+      {aba === "gavetas" && (ehGestor || ehDinheiro) && entregas.length > 0 && (
         <section className="space-y-3">
           {/* O Financeiro também confirma (a sangria para o banco), então o título não pode dizer só "o gerente". */}
           <h2 className="text-lg font-semibold text-texto">{ehGestor ? "Aguardando o gerente" : "Aguardando confirmação"}</h2>
-          {entregas.length === 0 ? (
-            <EmptyState titulo="Nenhuma entrega aguardando">
-              As sangrias e os malotes dos caixas aparecem aqui até você confirmar o que recebeu.
-            </EmptyState>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Entrega</TableHead>
-                  <TableHead>Valor</TableHead>
-                  <TableHead>Destino</TableHead>
-                  <TableHead>Feita em</TableHead>
-                  <TableHead>Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {entregas.map((e) => {
-                  const rotulo = `${e.kind === "malote" ? "Malote" : "Sangria"} do Caixa ${e.register_number}, ${e.establishment_name}`;
-                  return (
-                    <TableRow key={e.id}>
-                      <TableCell className="font-medium text-texto">
-                        {rotulo}
-                        {e.notes && <span className="block text-xs font-normal text-texto-secundario">{e.notes}</span>}
-                      </TableCell>
-                      <TableCell>{reaisBr(e.amount)}</TableCell>
-                      <TableCell>{e.bank_account_name ?? "Gerência"}</TableCell>
-                      <TableCell>{DATA_HORA.format(new Date(e.created_at))}</TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-2">
-                          <ConfirmarEntregaForm
-                            entregaId={e.id}
-                            descricao={rotulo}
-                            valorCent={Math.round(e.amount * 100)}
-                            contaNome={e.bank_account_name}
-                          />
-                          <Button asChild variant="outline" size="sm">
-                            <a
-                              href={`/emporio/imprimir/turno/${e.cash_session_id}?formato=a4`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Relatório do turno
-                            </a>
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Entrega</TableHead>
+                <TableHead>Valor</TableHead>
+                <TableHead>Destino</TableHead>
+                <TableHead>Feita em</TableHead>
+                <TableHead>Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {entregas.map((e) => {
+                const rotulo = `${e.kind === "malote" ? "Malote" : "Sangria"} do Caixa ${e.register_number}, ${e.establishment_name}`;
+                return (
+                  <TableRow key={e.id}>
+                    <TableCell className="font-medium text-texto">
+                      {rotulo}
+                      {e.notes && <span className="block text-xs font-normal text-texto-secundario">{e.notes}</span>}
+                    </TableCell>
+                    <TableCell>{reaisBr(e.amount)}</TableCell>
+                    <TableCell>{e.bank_account_name ?? "Gerência"}</TableCell>
+                    <TableCell>{DATA_HORA.format(new Date(e.created_at))}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-2">
+                        <ConfirmarEntregaForm
+                          entregaId={e.id}
+                          descricao={rotulo}
+                          valorCent={Math.round(e.amount * 100)}
+                          contaNome={e.bank_account_name}
+                        />
+                        <Button asChild variant="outline" size="sm">
+                          <a
+                            href={`/emporio/imprimir/turno/${e.cash_session_id}?formato=a4`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Relatório do turno
+                          </a>
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
           {entregasRes && entregasRes.ok && (
             <Paginacao
               page={entregasRes.data.page}
