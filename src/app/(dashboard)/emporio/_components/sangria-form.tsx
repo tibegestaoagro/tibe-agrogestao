@@ -154,6 +154,8 @@ export function SangriaForm({
       onOpenChange={(o) => {
         setOpen(o);
         if (o) {
+          // O destino não sobrevive ao fechar: passagem entre gavetas não se desfaz.
+          setDestino(GERENCIA);
           setFalhaDeContas(false);
           setFalhaDeGavetas(false);
           setGavetas(null);

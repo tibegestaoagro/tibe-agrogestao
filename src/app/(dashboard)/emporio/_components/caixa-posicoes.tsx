@@ -55,9 +55,11 @@ export async function CaixaPosicoes({
   const posicoes = resumo.ok ? resumo.data.positions : [];
 
   // O extrato abre em página própria: daqui só saem os links e o formulário de juntar, e levam a empresa, a loja e o período.
+  // "todas" segue na URL do extrato, para o "Voltar ao Caixa" não cair na loja padrão.
+  const lojaDoLink = q.loja === "todas" ? "todas" : loja;
   const preservarNaJuncao: Record<string, string | undefined> = {
     empresa: empresa || undefined,
-    loja: loja || undefined,
+    loja: lojaDoLink || undefined,
     de: q.de && ehData(q.de) ? q.de : undefined,
     ate: q.ate && ehData(q.ate) ? q.ate : undefined,
   };
@@ -65,7 +67,7 @@ export async function CaixaPosicoes({
   function enderecoDoExtrato(kind: string, id: string): string {
     const p = new URLSearchParams();
     if (empresa) p.set("empresa", empresa);
-    if (loja) p.set("loja", loja);
+    if (lojaDoLink) p.set("loja", lojaDoLink);
     p.set("lugar", `${kind}:${id}`);
     if (q.de && ehData(q.de)) p.set("de", q.de);
     if (q.ate && ehData(q.ate)) p.set("ate", q.ate);

@@ -169,11 +169,12 @@ export async function DisponibilidadesSecao({
   empresa: string;
   /** "" = todas as lojas. */
   loja?: string;
-  /** As contas que valem para a loja (Q698). */
-  contasDaLoja?: Set<string>;
+  /** As contas que valem para a loja (Q698); nulo = a leitura delas falhou. */
+  contasDaLoja?: Set<string> | null;
 }) {
   const res = await lerDisponibilidadesAction(db, user, { company_id: empresa || undefined });
-  const view = res.ok && loja ? recortarPelaLoja(res.data, loja, contasDaLoja ?? new Set()) : res.ok ? res.data : null;
+  const semContas = !!loja && contasDaLoja === null;
+  const view = !res.ok || semContas ? null : loja ? recortarPelaLoja(res.data, loja, contasDaLoja ?? new Set()) : res.data;
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-texto">Disponibilidades</h2>
@@ -190,8 +191,12 @@ export async function DisponibilidadesSecao({
           {loja && <p className="text-xs text-texto-secundario">O arquivo e a impressão trazem todas as lojas.</p>}
           <DisponibilidadesTabelas view={view} />
         </>
+      ) : res.ok ? (
+        <p role="alert" className="text-sm text-perigo-tinta">
+          Não foi possível ler as contas: por enquanto elas não aparecem.
+        </p>
       ) : (
-        <EmptyState titulo="Não foi possível ler as disponibilidades">{res.ok ? "" : res.message}</EmptyState>
+        <EmptyState titulo="Não foi possível ler as disponibilidades">{res.message}</EmptyState>
       )}
     </section>
   );

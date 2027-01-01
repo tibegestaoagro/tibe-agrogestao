@@ -23,7 +23,7 @@ const NENHUMA = "nenhuma";
 const valeDa = (conta?: ContaView) =>
   !conta ? TODAS : !conta.receives_pix ? NENHUMA : conta.pix_all_establishments ? TODAS : ESCOLHIDAS;
 const marcadasDa = (conta?: ContaView) => (!conta || conta.all_stores ? null : conta.stores.map((l) => l.id));
-const classeCaixa ="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria";
+const classeCaixa = "h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria";
 
 /**
  * Máscara 00.000.000/0000-00 enquanto digita, aceitando letras nos 12 primeiros (CNPJ alfanumérico da

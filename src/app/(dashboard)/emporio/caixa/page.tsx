@@ -183,6 +183,8 @@ export default async function CaixaPage({
   // O que a tela mostra: com loja, só as contas que valem para ela.
   const contas = lojaId ? (contasDaLojaRes && contasDaLojaRes.ok ? contasDaLojaRes.data : []) : todasAsContas;
   const contasAtivas = contas.filter((c) => !c.archived_at);
+  // Leitura que falhou não é lista vazia: sem isto a tela mostraria totais sem conta como certos.
+  const falhaNasContas = veContas && !(lojaId ? contasDaLojaRes?.ok : contasRes?.ok);
 
   // A gaveta não transfere mais: o lugar da loja é a gerência (só o Gestor dela enxerga o saldo).
   const origens: PontaOpcao[] = [
@@ -352,7 +354,7 @@ export default async function CaixaPage({
           user={user}
           empresa={empresa}
           loja={loja}
-          contasDaLoja={new Set(contasAtivas.map((c) => c.id))}
+          contasDaLoja={falhaNasContas ? null : new Set(contasAtivas.map((c) => c.id))}
         />
       )}
 
@@ -541,7 +543,11 @@ export default async function CaixaPage({
             <h2 className="text-lg font-semibold text-texto">Contas bancárias</h2>
             {mexeNaConta && <ContaForm lojas={lojasDoPixDaConta} lojasDaConta={lojasDasContas} empresas={empresasAtivas} />}
           </div>
-          {contas.length === 0 ? (
+          {falhaNasContas ? (
+            <p role="alert" className="text-sm text-perigo-tinta">
+              Não foi possível ler as contas: por enquanto elas não aparecem.
+            </p>
+          ) : contas.length === 0 ? (
             <EmptyState titulo={lojaId && todasAsContas.length > 0 ? "Nenhuma conta nesta loja" : "Nenhuma conta cadastrada"}>
               {lojaId && todasAsContas.length > 0
                 ? "Escolha Todas as lojas para ver as contas, ou marque esta loja em Lojas desta conta."

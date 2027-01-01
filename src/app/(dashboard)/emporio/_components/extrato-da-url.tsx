@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { pode, type PapelContexto } from "@/lib/emporio/papel";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import { hojeEmBrasilia } from "@/lib/emporio/datas";
 import { listarEstabelecimentosAction, type Ator } from "@/lib/actions/emporio-catalogo";
 import {
@@ -86,7 +87,8 @@ export async function ExtratoDaUrl({
   const lugaresDoExtrato = juntos.length > 0 ? juntos : lugarEscolhido ? [pedido] : [];
   const csvDoExtrato = `/api/v1/emporio/finance/statement${consulta({ places: lugaresDoExtrato.join(","), de, ate, company_id: companyId, format: "csv" })}`;
   const imprimirOExtrato = `/emporio/imprimir/relatorio/extrato${consulta({ lugares: lugaresDoExtrato.join(","), de, ate, empresa: companyId })}`;
-  const voltar = `/emporio/caixa${consulta({ empresa: companyId, loja, de: q.de, ate: q.ate })}`;
+  // Q697: volta com a loja como veio na URL ("todas" inclusive), nunca a resolvida.
+  const voltar = enderecoDoCaixa("contas", { empresa: companyId, de: q.de, ate: q.ate }, q.loja);
 
   const titulo = consolidado ? `Extrato de ${juntos.length} lugares` : lugarEscolhido ? `Extrato: ${lugarEscolhido.name}` : "Extrato";
   const cabecalho = (
@@ -118,7 +120,7 @@ export async function ExtratoDaUrl({
       {cabecalho}
       <div className="space-y-3">
         <ExtratoPeriodo
-          loja={loja}
+          loja={q.loja === "todas" ? "todas" : loja}
           lugar={lugar}
           lugares={juntos.join(",")}
           de={de}
