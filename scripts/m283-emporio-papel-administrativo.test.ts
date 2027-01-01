@@ -154,7 +154,7 @@ async function secao4() {
   check("difere do Fiscal exatamente nas 29 (Q673)", j(diferem) === j([...SO_DELE].sort()), j(diferem));
   const liberadas = Object.values(matriz).filter((v) => v === "libera").length;
   const recusadas = Object.values(matriz).filter((v) => v === "recusa").length;
-  check("77 liberadas e 51 recusadas (Q673, mais a lista de categorias da Q700)", liberadas === 77 && recusadas === 51, `${liberadas} e ${recusadas}`);
+  check("78 liberadas e 51 recusadas (Q673, mais as categorias da Q700 e as compras do material da Q723)", liberadas === 78 && recusadas === 51, `${liberadas} e ${recusadas}`);
 }
 
 const tenantIds: string[] = [];

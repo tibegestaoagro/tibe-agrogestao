@@ -70,6 +70,7 @@ async function main() {
         "turno", "transferencias", "vendas", "vendedores", "meu-dia", "segmentos", "categorias",
       ].map(acao),
     );
+  const Material = await acao("material");
   const { runSerializableTenantTransaction } = await import("@/lib/financial");
   const { idDoCentroDeSistema } = await import("@/lib/emporio/estrutura");
   const { resetLoginRateLimit } = await import("@/lib/rate-limit");
@@ -256,6 +257,7 @@ async function main() {
         "products/[id]": () => Cat.lerProdutoEmporioAction(db, f, x),
         "products/[id]/composition": () => Prod.lerComposicaoAction(db, f, x),
         "products/[id]/convert-unit": () => Conv.lerPreviaConversaoAction(db, f, x),
+        "products/[id]/material-purchases": () => Material.lerComprasDoMaterialAction(db, f, x),
         "products/[id]/stock": () => Est.saldoDoProdutoAction(db, f, x),
         "products/candidates": () => Cat.listarCandidatosAction(db, f),
         purchases: () => Compras.listarComprasAction(db, f),
