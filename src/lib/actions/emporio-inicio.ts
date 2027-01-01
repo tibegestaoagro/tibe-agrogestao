@@ -4,6 +4,7 @@ import { decToNum } from "@/lib/serialize";
 import { exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { hojeEmBrasilia, somarDias } from "@/lib/emporio/cartao";
 import { diaDoMes, inicioDoMesInstante, mesAtualEmBrasilia, somarMeses } from "@/lib/emporio/mes";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import {
   DIAS_DO_ORCAMENTO_VENCENDO,
   colunasDoInicio,
@@ -151,7 +152,7 @@ export async function lerInicioAction(
           quantidade: 1,
           valor: null,
           texto: `${t.nome} de ${t.establishment_name} segue aberto desde um dia anterior`,
-          href: "/emporio/caixa?aba=gavetas",
+          href: enderecoDoCaixa("gavetas", {}, t.establishment_id),
           acao: "Fechar",
         });
       }
@@ -227,6 +228,8 @@ export async function lerInicioAction(
 
     if (h.unreconciled.count > 0) {
       const conta = h.positions.find((p) => p.kind === "conta");
+      // Q697: sem filtro, "todas": a conta pode não aparecer na loja principal.
+      const lojaDoBanco = lojaPedida ?? "todas";
       avisos.push({
         chave: "conferir_banco",
         coluna: "dinheiro",
@@ -234,8 +237,8 @@ export async function lerInicioAction(
         valor: h.unreconciled.total,
         texto: `${plural(h.unreconciled.count, "linha", "linhas")} da conta sem conferir com o banco`,
         href: conta
-          ? `/emporio/caixa?lugar=conta:${conta.id}&carimbo=sem`
-          : "/emporio/caixa?aba=contas",
+          ? `/emporio/caixa?lugar=conta:${conta.id}&carimbo=sem&loja=${lojaDoBanco}`
+          : enderecoDoCaixa("contas", {}, lojaDoBanco),
         acao: "Conferir",
       });
     }
