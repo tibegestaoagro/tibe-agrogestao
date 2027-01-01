@@ -1,7 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { delegates } from "@/lib/prisma-delegates";
-import { recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
+import { recusaSeMaquina, recusaUseAFicha, type ActionFail } from "@/lib/emporio/maquina";
+import { recusaSeUsoEConsumo } from "@/lib/emporio/tipo-do-produto";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
@@ -39,6 +40,9 @@ const NAO_ACHADO = (o: string, field?: string) => fail("NOT_FOUND", `${o} não e
 const arred3 = (n: number) => Math.round(n * 1000) / 1000;
 const arred4 = (n: number) => Math.round(n * 10000) / 10000;
 const numero = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+const recusaUsoNaProducao = (nome: string) =>
+  fail("PRODUTO_DE_USO_E_CONSUMO", `${nome} é material de uso e consumo e não entra na produção.`, 422) as ActionFail;
 
 function ehErroUnico(e: unknown): boolean {
   return (e as { code?: unknown })?.code === "P2002";
@@ -154,6 +158,8 @@ export async function definirComposicaoAction(
   }
   const ehMaquina = await recusaSeMaquina(delegates(db), [produto.id, ...ids], recusaUseAFicha);
   if (ehMaquina) return ehMaquina;
+  const deUso = await recusaSeUsoEConsumo(db, [produto.id, ...ids], recusaUsoNaProducao);
+  if (deUso) return deUso;
 
   const componentes = await db.emporioProduct.findMany({
     where: { id: { in: [...ids] } },
@@ -492,6 +498,8 @@ export async function produzirAction(
   if (!produto) return NAO_ACHADO("Produto", "emporio_product_id");
   const resultadoEhMaquina = await recusaSeMaquina(delegates(db), [produto.id], recusaUseAFicha);
   if (resultadoEhMaquina) return resultadoEhMaquina;
+  const resultadoDeUso = await recusaSeUsoEConsumo(db, [produto.id], recusaUsoNaProducao);
+  if (resultadoDeUso) return resultadoDeUso;
   if (produto.archived_at) {
     return fail("VALIDATION_ERROR", "Esse produto está arquivado.", 422, "emporio_product_id");
   }
@@ -520,6 +528,8 @@ export async function produzirAction(
   }
   const ehMaquina = await recusaSeMaquina(delegates(db), [produto.id, ...comp.items.map((i) => i.component_emporio_product_id)], recusaUseAFicha);
   if (ehMaquina) return ehMaquina;
+  const componenteDeUso = await recusaSeUsoEConsumo(db, comp.items.map((i) => i.component_emporio_product_id), recusaUsoNaProducao);
+  if (componenteDeUso) return componenteDeUso;
 
   // Lacrado: o que entra fechado; o resto é avulso.
   const lacrado = validarSealed(produto, input.sealed, 1);

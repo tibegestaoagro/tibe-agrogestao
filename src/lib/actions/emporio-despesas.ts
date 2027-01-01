@@ -11,7 +11,8 @@ import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransac
 import { empresaDaLoja, empresaDoTitulo, guardaDoPeriodo, semEfeitoNoPeriodo, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { NOTA_ARQUIVADA, NOTA_VOLTOU_DO_ARQUIVO, NAO_ARQUIVADA, juntarNota, motivoDoArquivamento } from "@/lib/emporio/arquivo-de-conta";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
-import { recusaDeContaEmMaquinaVendida, recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
+import { recusaDeContaEmMaquinaVendida, recusaSeMaquina, recusaUseAFicha, type ActionFail } from "@/lib/emporio/maquina";
+import { recusaSeUsoEConsumo } from "@/lib/emporio/tipo-do-produto";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { criarEntradaAReceber, lerDevedor } from "@/lib/actions/emporio-receber";
@@ -215,6 +216,29 @@ type RegraDados = {
   packaging_emporio_product_id: string | null;
 };
 
+/** Q713, Q725: material de uso e consumo não é produto da regra nem embalagem dela. Vale ao criar, editar e reativar. */
+async function recusaDeMaterialNaRegra(
+  db: TenantPrismaClient,
+  regra: { emporio_product_id: string | null; presentation_id: string | null; packaging_emporio_product_id: string | null },
+): Promise<ActionFail | null> {
+  const doMaterial = (ids: string[], field: string, resto: string) =>
+    recusaSeUsoEConsumo(db, ids, (nome) =>
+      fail("PRODUTO_DE_USO_E_CONSUMO", `${nome} é material de uso e consumo e ${resto}`, 422, field) as ActionFail,
+    );
+  if (regra.packaging_emporio_product_id) {
+    const r = await doMaterial(
+      [regra.packaging_emporio_product_id],
+      "packaging_emporio_product_id",
+      "não serve de embalagem de venda. Cadastre a embalagem como Matéria-prima.",
+    );
+    if (r) return r;
+  }
+  if (regra.emporio_product_id) return doMaterial([regra.emporio_product_id], "emporio_product_id", "não é vendido.");
+  if (!regra.presentation_id) return null;
+  const a = await db.productPresentation.findFirst({ where: { id: regra.presentation_id }, select: { emporio_product_id: true } });
+  return a ? doMaterial([a.emporio_product_id], "presentation_id", "não é vendido.") : null;
+}
+
 async function validarRegra(db: TenantPrismaClient, raw: Record<string, unknown>): Promise<ActionResult<RegraDados>> {
   const name = texto(raw.name);
   if (!name) return fail("VALIDATION_ERROR", "Dê um nome à regra.", 422, "name");
@@ -291,6 +315,13 @@ async function validarRegra(db: TenantPrismaClient, raw: Record<string, unknown>
   } else if (embalagemId) {
     return fail("VALIDATION_ERROR", "Só a regra de embalagem escolhe produto de embalagem.", 422, "packaging_emporio_product_id");
   }
+
+  const deUso = await recusaDeMaterialNaRegra(db, {
+    emporio_product_id: produtoId,
+    presentation_id: apresentacaoId,
+    packaging_emporio_product_id: tipo === "embalagem" ? embalagemId : null,
+  });
+  if (deUso) return deUso;
 
   return ok({
     name,
@@ -477,6 +508,12 @@ export async function editarRegraVariavelAction(
     const v = await validarRegra(db, mesclado);
     if (!v.ok) return v;
     dados = v.data;
+  }
+
+  // Reativar sem mexer na regra não passa por `validarRegra`, e o produto pode ter virado material enquanto arquivada.
+  if (p.archived === false && atual.archived_at && !mexeNaRegra) {
+    const deUso = await recusaDeMaterialNaRegra(db, atual);
+    if (deUso) return deUso;
   }
 
   const centro = mexeNoCentro ? await centroDeDespesaEscolhido(db, p.cost_center_id) : ok(undefined);
