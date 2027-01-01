@@ -522,7 +522,7 @@ export function ParteDeCaixa() {
 
       <Subtitulo id="desfazer-sangria">Desfazer uma sangria</Subtitulo>
       <Tarefa
-        paraQueServe="Devolver à gaveta uma sangria feita errada. Quem faz é quem registrou a sangria, o Gestor da loja, o Gerente geral ou o Dono."
+        paraQueServe="Devolver à gaveta uma sangria feita errada. Quem faz é quem registrou a sangria, o Gestor da loja, o Gerente geral ou o Dono. Vale para a sangria que entrou na hora ou que ainda está aguardando, com o turno aberto e o dinheiro ainda no destino. A que alguém já confirmou não se desfaz."
         passos={[
           <>Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, no caixa aberto, ache a sangria em <strong>Sangrias deste turno</strong>.</>,
           <>Clique em <strong>Desfazer</strong> e confirme no botão <strong>Desfazer</strong>.</>,
@@ -531,7 +531,11 @@ export function ParteDeCaixa() {
         problemas={[
           {
             quando: "Não aparece o botão Desfazer",
-            fazer: "Só desfaz quem fez a sangria, o Gestor da loja, o Gerente geral ou o Dono, com o turno ainda aberto. Sangria já desfeita, ou confirmada com valor diferente, não tem o botão. O malote e a passagem para outra gaveta também não se desfazem.",
+            fazer: "O botão aparece só na sangria com o selo Entrou na hora ou Aguardando, com o turno ainda aberto, para quem fez a sangria, o Gestor da loja, o Gerente geral ou o Dono. A sangria que alguém já confirmou, com valor igual ou diferente, não se desfaz, nem a que já foi desfeita. O malote do fechamento e a passagem para outra gaveta também não.",
+          },
+          {
+            quando: "“Esta sangria já foi confirmada por quem recebeu e não pode ser desfeita.”",
+            fazer: "Alguém já contou e confirmou o dinheiro. Ela fica como está.",
           },
           {
             quando: "“O dinheiro desta sangria já saiu do destino: não dá para desfazer.”",

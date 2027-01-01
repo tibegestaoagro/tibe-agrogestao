@@ -156,7 +156,9 @@ export function ParteGestor() {
       </p>
       <p>
         Sangria errada se desfaz no botão <strong>Desfazer</strong> da lista <strong>Sangrias deste turno</strong>. Você
-        desfaz as da sua loja, enquanto o turno estiver aberto.
+        desfaz as da sua loja, com o turno aberto e o dinheiro ainda no destino, enquanto ela estiver como{" "}
+        <strong>Entrou na hora</strong> ou <strong>Aguardando</strong>. Depois que alguém confirma o recebimento, não se
+        desfaz mais.
       </p>
       <Passos
         itens={[
@@ -401,7 +403,7 @@ export function ParteCaixa() {
       <p>
         O dinheiro sai do caixa e entra no destino na hora. Só na loja que pede confirmação ele fica aguardando o gerente
         (ou o Financeiro) confirmar o que recebeu. Errou? Em <strong>Sangrias deste turno</strong>, clique em{" "}
-        <strong>Desfazer</strong>, com o turno ainda aberto. Para outra gaveta, o dinheiro vai sempre na hora, e para
+        <strong>Desfazer</strong>, com o turno ainda aberto. Sangria que alguém já confirmou não se desfaz. Para outra gaveta, o dinheiro vai sempre na hora, e para
         devolver você passa de volta. Para conferir o caixa no meio do turno, sem encerrar, clique em{" "}
         <strong>Conferir</strong>.
       </p>
