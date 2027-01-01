@@ -20,7 +20,7 @@ import { apiPost, apiPut } from "@/lib/client-api";
 import { lerOpcional, paraCampo, MOTIVO_PERDA_ROTULO, UNIDADE_BASE_SUFIXO } from "./formato";
 
 /**
- * Os quatro painéis de estoque do produto numa loja (F2a, Q60 a Q66).
+ * Os painéis de estoque do produto numa loja (F2a, Q60 a Q66).
  *
  * Cada loja da tela do produto renderiza os seus, então todo painel leva
  * `prefixoDeId` com o id da loja: sem ele, "quantity" e "reason" se repetiriam
@@ -34,6 +34,8 @@ export type ProdutoParaEstoque = {
   separa: boolean;
   /** Apresentações fechadas ativas: é o que o lacrado conta. */
   fechadas: { id: string; name: string }[];
+  /** Material da loja: só quantidade, sem custo (Q718, Q726). */
+  usoEConsumo?: boolean;
 };
 
 export type LojaParaEstoque = {
@@ -257,24 +259,26 @@ export function ImplantarForm({ loja, produto }: { loja: LojaParaEstoque; produt
         )}
       </Field>
 
-      <Field
-        label={`Custo por ${sufixo} (R$)`}
-        id={err.idDe("unit_cost")}
-        error={err.erros.unit_cost}
-        hint="Em branco, o saldo fica marcado como estimado."
-      >
-        {({ id, ...aria }) => (
-          <MoneyInput
-            id={id}
-            {...aria}
-            value={custo}
-            onValueChange={(v) => {
-              setCusto(v);
-              err.limparCampo("unit_cost");
-            }}
-          />
-        )}
-      </Field>
+      {!produto.usoEConsumo && (
+        <Field
+          label={`Custo por ${sufixo} (R$)`}
+          id={err.idDe("unit_cost")}
+          error={err.erros.unit_cost}
+          hint="Em branco, o saldo fica marcado como estimado."
+        >
+          {({ id, ...aria }) => (
+            <MoneyInput
+              id={id}
+              {...aria}
+              value={custo}
+              onValueChange={(v) => {
+                setCusto(v);
+                err.limparCampo("unit_cost");
+              }}
+            />
+          )}
+        </Field>
+      )}
     </FormSheet>
   );
 }
@@ -392,6 +396,7 @@ export function ContagemForm({ loja, produto }: { loja: LojaParaEstoque; produto
         required
         id={err.idDe("loose_qty")}
         error={err.erros.loose_qty}
+        hint={produto.usoEConsumo ? "O que faltar na contagem entra como uso." : undefined}
       >
         {({ id, ...aria }) => (
           <MoneyInput
@@ -618,6 +623,114 @@ export function PerdaForm({ loja, produto }: { loja: LojaParaEstoque; produto: P
               err.limparCampo("notes");
             }}
             placeholder="Ex: saco rasgado"
+          />
+        )}
+      </Field>
+    </FormSheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Uso do material (Q717)
+// ---------------------------------------------------------------------------
+
+const ORDEM_USO = ["quantity", "notes"] as const;
+type CampoUso = (typeof ORDEM_USO)[number];
+
+export function UsoForm({ loja, produto }: { loja: LojaParaEstoque; produto: ProdutoParaEstoque }) {
+  const router = useRouter();
+  const aviso = useAviso();
+  const err = useErrosDeFormulario(ORDEM_USO, `uso-${loja.id}`);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [quantidade, setQuantidade] = useState("");
+  const [obs, setObs] = useState("");
+  const sufixo = UNIDADE_BASE_SUFIXO[produto.base_unit] ?? produto.base_unit;
+
+  function reiniciar() {
+    setQuantidade("");
+    setObs("");
+    err.limparTudo();
+  }
+
+  async function submit() {
+    const novos: Partial<Record<CampoUso, string>> = {};
+    const q = lerOpcional(quantidade);
+    if (q === "invalido") novos.quantity = ILEGIVEL;
+    else if (q === null || q <= 0) novos.quantity = "Informe quanto foi usado.";
+    if (Object.keys(novos).length > 0) {
+      err.setGlobal(null);
+      err.reprovar(novos);
+      return;
+    }
+
+    err.limparTudo();
+    setLoading(true);
+    const res = await apiPost("/api/v1/emporio/stock/usage", {
+      establishment_id: loja.id,
+      emporio_product_id: produto.id,
+      base_unit: produto.base_unit,
+      quantity: q as number,
+      notes: obs.trim() || null,
+    });
+    setLoading(false);
+    if (!res.ok) {
+      err.doServidor(res);
+      return;
+    }
+    setOpen(false);
+    reiniciar();
+    aviso.sucesso("Uso registrado.");
+    router.refresh();
+  }
+
+  return (
+    <FormSheet
+      trigger={
+        <Button variant="outline" size="sm">
+          Registrar uso
+        </Button>
+      }
+      title="Registrar uso"
+      description={`${loja.name}. O que foi usado sai do estoque.`}
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) reiniciar();
+      }}
+      onSubmit={submit}
+      submitLabel="Registrar"
+      pending={loading}
+      error={err.global}
+      focarCampoId={err.focarCampoId}
+      tentativa={err.tentativa}
+    >
+      <Field label="Quantidade" required id={err.idDe("quantity")} error={err.erros.quantity}>
+        {({ id, ...aria }) => (
+          <MoneyInput
+            id={id}
+            {...aria}
+            kind="quantidade"
+            unit={sufixo}
+            value={quantidade}
+            onValueChange={(v) => {
+              setQuantidade(v);
+              err.limparCampo("quantity");
+            }}
+          />
+        )}
+      </Field>
+
+      <Field label="Observação" id={err.idDe("notes")} error={err.erros.notes}>
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            value={obs}
+            onChange={(e) => {
+              setObs(e.target.value);
+              err.limparCampo("notes");
+            }}
           />
         )}
       </Field>

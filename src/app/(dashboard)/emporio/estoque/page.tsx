@@ -52,7 +52,8 @@ export default async function EstoquePage({
   const user = await requireFeaturePage("emporio");
   const params = await searchParams;
   const { loja: lojaParam } = params;
-  const aba = abaDoEstoque(params.aba);
+  // Q720: a aba do material é só quantidade; `abaDoEstoque` segue valendo para as outras duas.
+  const aba = params.aba === "uso-e-consumo" ? "uso-e-consumo" : abaDoEstoque(params.aba);
   const { pagina, porPagina } = lerPaginacaoDaUrl(params);
 
   const db = await getTenantDb();
@@ -83,13 +84,27 @@ export default async function EstoquePage({
   const mostraValor = veValor && filtro !== undefined;
 
   // Cada aba carrega só o que mostra.
-  const [saldoRes, consolidadoRes, reporRes] = await Promise.all([
+  const [saldoRes, consolidadoRes, reporRes, materialRes] = await Promise.all([
     aba === "tudo" && lojaAtual ? saldoDaLojaAction(db, user, lojaAtual.id, opts) : Promise.resolve(null),
     aba === "tudo" && consolidado
       ? estoqueConsolidadoAction(db, user, { ...opts, so_lojas_do_ator: mostraValor })
       : Promise.resolve(null),
     aba === "repor" ? precisaReporAction(db, user, lojaAtual ? { establishment_id: lojaAtual.id } : {}) : Promise.resolve(null),
+    // Loja a loja mesmo em "Todas": o consolidado não traz mínimo nem máximo.
+    aba === "uso-e-consumo"
+      ? Promise.all(
+          (lojaAtual ? [lojaAtual] : lojas).map((l) => saldoDaLojaAction(db, user, l.id, { tipo: "uso_consumo" })),
+        )
+      : Promise.resolve([]),
   ]);
+  const doMaterial = materialRes
+    .flatMap((r) => (r.ok ? r.data : []))
+    .sort(
+      (a, b) =>
+        a.product_name.localeCompare(b.product_name, "pt-BR") ||
+        a.establishment_name.localeCompare(b.establishment_name, "pt-BR"),
+    );
+  const fatiaMaterial = fatiarPagina(doMaterial, pagina, porPagina);
   const fatiaLinhas = fatiarPagina(saldoRes?.ok ? saldoRes.data : [], pagina, porPagina);
   const fatiaConsolidadas = fatiarPagina(consolidadoRes?.ok ? consolidadoRes.data : [], pagina, porPagina);
   const fatiaRepor = fatiarPagina(reporRes?.ok ? reporRes.data : [], pagina, porPagina);
@@ -133,7 +148,11 @@ export default async function EstoquePage({
     <div className="space-y-8">
       <CabecalhoDaTela
         titulo="Estoque"
-        ajuda="O saldo de cada loja, somado das entradas e saídas. Para dar entrada, registre uma compra."
+        ajuda={
+          aba === "uso-e-consumo"
+            ? "O saldo de cada loja, só em quantidade. Para dar entrada, lance a nota com o destino Uso e consumo e escolha o produto."
+            : "O saldo de cada loja, somado das entradas e saídas. Para dar entrada, registre uma compra."
+        }
         acoes={temSegmento && veValor && lojas.length > 0 ? <BotaoImprimirLista href={hrefDaFolha} /> : undefined}
       />
 
@@ -156,6 +175,7 @@ export default async function EstoquePage({
             abas={[
               { valor: "repor", rotulo: "Precisa repor", href: hrefAba("repor") },
               { valor: "tudo", rotulo: "Tudo", href: hrefAba("tudo") },
+              { valor: "uso-e-consumo", rotulo: "Uso e consumo", href: hrefAba("uso-e-consumo") },
             ]}
           />
 
@@ -234,6 +254,58 @@ export default async function EstoquePage({
             )}
             <Paginacao page={fatiaRepor.pagina} perPage={porPagina} total={fatiaRepor.total} hrefDe={hrefDe} />
           </section>
+          )}
+
+          {aba === "uso-e-consumo" && (
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold text-texto">{lojaAtual ? lojaAtual.name : "Todas as lojas"}</h2>
+              {fatiaMaterial.total === 0 ? (
+                <EmptyState titulo="Nenhum material de uso e consumo cadastrado." />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Produto</TableHead>
+                      <TableHead>Loja</TableHead>
+                      <TableHead>Saldo</TableHead>
+                      <TableHead>Mínimo</TableHead>
+                      <TableHead>Máximo</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {fatiaMaterial.linhas.map((l) => {
+                      const sufixo = UNIDADE_BASE_SUFIXO[l.base_unit] ?? l.base_unit;
+                      return (
+                        <TableRow key={`${l.establishment_id}:${l.emporio_product_id}`}>
+                          <TableCell className="font-medium text-texto">
+                            <Link href={`/emporio/produtos/${l.emporio_product_id}`} className="hover:underline">
+                              {l.product_name}
+                            </Link>
+                            {l.needs_restock && (
+                              <Badge variant="amber" className="ml-2 whitespace-nowrap">
+                                Abaixo do mínimo
+                              </Badge>
+                            )}
+                            {l.outside_product_stores && (
+                              <Badge variant="amber" className="ml-2 whitespace-nowrap">
+                                Fora das lojas do produto
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>{l.establishment_name}</TableCell>
+                          <TableCell>
+                            {numeroBr(l.total_qty)} {sufixo}
+                          </TableCell>
+                          <TableCell>{l.min_qty == null ? "-" : `${numeroBr(l.min_qty)} ${sufixo}`}</TableCell>
+                          <TableCell>{l.max_qty == null ? "-" : `${numeroBr(l.max_qty)} ${sufixo}`}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+              <Paginacao page={fatiaMaterial.pagina} perPage={porPagina} total={fatiaMaterial.total} hrefDe={hrefDe} />
+            </section>
           )}
 
           {aba === "tudo" && (consolidado ? (
