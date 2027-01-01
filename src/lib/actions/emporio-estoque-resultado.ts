@@ -21,7 +21,7 @@ import {
 } from "@/lib/emporio/estoque-a-custo";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
-import { NAO_E_USO_E_CONSUMO, SO_DE_VENDA, SO_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
+import { NAO_E_USO_E_CONSUMO, SO_DE_VENDA } from "@/lib/emporio/tipo-do-produto";
 import { reaisBr } from "@/lib/numero-br";
 import { montarLinhasDeEstoque } from "@/lib/actions/emporio-estoque";
 import { apurarLinhasDoPeriodo } from "@/lib/actions/emporio-itens";
@@ -234,11 +234,7 @@ export async function lerEstoqueDoPeriodoAction(
   const empresaDaLoja = new Map(lojasDeEstoque.map((l) => [l.id, l.company_id]));
 
   // Idem: `unit_cost` e `custo_estimado` da linha zerada vêm daqui.
-  // Q720: o uso e consumo só tem quantidade, e fica fora de todo total em dinheiro.
-  const deUso = new Set((await db.emporioProduct.findMany({ where: SO_USO_E_CONSUMO, select: { id: true } })).map((p) => p.id));
-  const saldos = (await montarLinhasDeEstoque(delegates(db), lojasDeEstoque, { todosOsPares: true })).filter(
-    (s) => !deUso.has(s.emporio_product_id),
-  );
+  const saldos = await montarLinhasDeEstoque(delegates(db), lojasDeEstoque, { todosOsPares: true });
   const saldoDe = new Map(saldos.map((s) => [`${s.establishment_id}|${s.emporio_product_id}`, s]));
 
   // Do período: a apuração 7b, loja a loja e produto a produto.
