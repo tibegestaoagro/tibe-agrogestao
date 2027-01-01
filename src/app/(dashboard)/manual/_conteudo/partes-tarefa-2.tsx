@@ -496,7 +496,7 @@ export function ParteDeCaixa() {
           <>Digite o <strong>Valor retirado (R$)</strong>. Se quiser, escreva uma <strong>Observação</strong>, como as notas que saíram.</>,
           <>Em <strong>Para onde vai</strong>, escolha <strong>Gerência da loja</strong> (as notas vão ao gerente), uma conta bancária da empresa da loja (as notas vão ao banco para depósito) ou <strong>Outra gaveta</strong> (veja abaixo).</>,
           <>Clique em <strong>Registrar sangria</strong> e leve as notas ao destino.</>,
-          "O dinheiro sai do caixa e entra no destino na hora, e a sangria aparece em Sangrias deste turno como Entrou na hora. Na loja com Pedir confirmação de quem recebe o dinheiro marcado, ela fica Aguardando até o Gestor da loja, o Gerente geral, o Dono ou o Financeiro confirmar quanto recebeu.",
+          "Para a gerência ou o banco, o dinheiro sai do caixa e entra no destino na hora, e a sangria aparece em Sangrias deste turno como Entrou na hora. Na loja com Pedir confirmação de quem recebe o dinheiro marcado, ela fica Aguardando até o Gestor da loja, o Gerente geral, o Dono ou o Financeiro confirmar quanto recebeu.",
         ]}
         problemas={[
           {
@@ -522,7 +522,7 @@ export function ParteDeCaixa() {
 
       <Subtitulo id="desfazer-sangria">Desfazer uma sangria</Subtitulo>
       <Tarefa
-        paraQueServe="Devolver à gaveta uma sangria feita errada. Quem faz é quem registrou a sangria, ou o Gestor da loja."
+        paraQueServe="Devolver à gaveta uma sangria feita errada. Quem faz é quem registrou a sangria, o Gestor da loja, o Gerente geral ou o Dono."
         passos={[
           <>Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, no caixa aberto, ache a sangria em <strong>Sangrias deste turno</strong>.</>,
           <>Clique em <strong>Desfazer</strong> e confirme no botão <strong>Desfazer</strong>.</>,
@@ -531,7 +531,7 @@ export function ParteDeCaixa() {
         problemas={[
           {
             quando: "Não aparece o botão Desfazer",
-            fazer: "Só desfaz quem fez a sangria ou o Gestor da loja, com o turno ainda aberto. Sangria já desfeita, ou confirmada com valor diferente, não tem o botão. O malote e a passagem para outra gaveta também não se desfazem.",
+            fazer: "Só desfaz quem fez a sangria, o Gestor da loja, o Gerente geral ou o Dono, com o turno ainda aberto. Sangria já desfeita, ou confirmada com valor diferente, não tem o botão. O malote e a passagem para outra gaveta também não se desfazem.",
           },
           {
             quando: "“O dinheiro desta sangria já saiu do destino: não dá para desfazer.”",
@@ -640,7 +640,7 @@ export function ParteDeCaixa() {
           },
           {
             quando: "O caixa não aparece como origem da transferência",
-            fazer: "É assim mesmo: o dinheiro do caixa não se transfere: ele sai pela sangria (para a gerência, o banco ou outra gaveta) ou pelo malote.",
+            fazer: "É assim mesmo: o dinheiro do caixa não se transfere. Ele sai pela sangria (para a gerência, o banco ou outra gaveta) ou pelo malote.",
           },
         ]}
       />
@@ -711,8 +711,9 @@ export function ParteDeCaixa() {
         paraQueServe="Cadastrar as contas do banco, dizer em quais lojas cada uma aparece no Caixa e em quais recebe PIX. O cadastro é do Dono e do Financeiro."
         passos={[
           <>Em <strong>Caixa</strong>, na aba <strong>Contas</strong>, clique em <strong>Nova conta</strong>.</>,
-          <>Dê um <strong>identificador</strong> (o nome que você reconhece, como o nome do banco e da agência). Se quiser, preencha o <strong>banco</strong>, o <strong>CNPJ</strong> e o <strong>favorecido</strong> (quem aparece como dono da conta).</>,
+          <>Dê um <strong>identificador</strong> (o nome que você reconhece, como o nome do banco e da agência).</>,
           <>Em <strong>Lojas desta conta</strong>, deixe <strong>Todas as lojas</strong> ou escolha <strong>Só estas</strong> e marque as lojas da empresa da conta. Isso só muda onde a conta aparece no Caixa: não muda para onde vai o dinheiro das vendas.</>,
+          <>Se quiser, preencha o <strong>Banco</strong>, o <strong>CNPJ</strong> e o <strong>Favorecido</strong> (quem aparece como dono da conta).</>,
           <>Em <strong>Disponível para PIX em</strong>, escolha <strong>Todas as lojas</strong>, <strong>Lojas escolhidas</strong> ou <strong>Não recebe PIX</strong>.</>,
           <>Com <strong>Lojas escolhidas</strong>, marque as lojas onde a conta vale.</>,
           <>Clique em <strong>Cadastrar conta</strong>. A tabela mostra o CNPJ, o favorecido e onde a conta vale.</>,

@@ -24,7 +24,7 @@ export function ParteDeDinheiro() {
           Quem tem mais de uma loja escolhe a loja no botão <strong>Loja</strong>, no alto da tela (ele mostra “Loja: Todas”
           ou o nome da loja). Hoje, A receber e A pagar obedecem a ele. <strong>Aprovações</strong> não:
           mostra sempre tudo o que você alcança. O <strong>Caixa</strong> tem o próprio seletor,{" "}
-          <strong>Filtrar por loja</strong>, no alto da tela. Quem tem uma loja só não vê o botão.
+          <strong>Filtrar por loja</strong>, no alto da tela. Quem tem uma loja só não vê o botão <strong>Loja</strong>.
         </p>
       </Chamada>
 
@@ -1032,7 +1032,7 @@ export function ParteDeEstatisticas() {
           },
           {
             quando: "Uma conta bancária não entra quando escolho uma loja",
-            fazer: "Na projeção e na posição de uma loja entra só a conta marcada apenas para ela em Lojas desta conta. A conta sem loja marcada, ou marcada para mais de uma, entra só com o botão Loja em Todas.",
+            fazer: "Na Posição de caixa por lugar (e no cartão Financeiro da Visão geral) de uma loja entra só a conta marcada apenas para ela em Lojas desta conta. A conta sem loja marcada, ou marcada para mais de uma, entra só com o botão Loja em Todas. O Fluxo de caixa não muda com a loja: ele soma todas as lojas e contas da empresa.",
           },
         ]}
       >

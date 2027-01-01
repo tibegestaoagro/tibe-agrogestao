@@ -151,7 +151,7 @@ export function ParteGestor() {
         A sangria e o malote entram na hora em <strong>Com a gerência</strong> (ou na conta bancária, quando a sangria foi
         para o banco). Só na loja com <strong>Pedir confirmação de quem recebe o dinheiro</strong> marcado eles ficam em{" "}
         <strong>Aguardando o gerente</strong>, na tela Caixa, até você confirmar o que recebeu, e o Meu Dia avisa. A coluna{" "}
-        <strong>Destino</strong> diz para onde vai. Quem tem o Financeiro também confirma. Você marca a caixa no cadastro da
+        <strong>Destino</strong> diz para onde vai. Quem tem o Financeiro também confirma. Você marca essa opção no cadastro da
         loja, em <Link className="underline" href={`${B}/configuracoes#confirmacao-da-sangria`}>Configurações</Link>.
       </p>
       <p>
