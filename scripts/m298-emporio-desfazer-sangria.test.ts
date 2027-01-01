@@ -10,7 +10,7 @@ exigirBancoLocal();
  *   npx tsx scripts/m298-emporio-desfazer-sangria.test.ts
  *
  * a: gerência. b: conta. c: pendente. d: quem pode. e: recusas. f: duas vezes.
- * g: relatório do turno. h: Histórico.
+ * g: relatório do turno. h: Histórico. i: Meu Dia.
  */
 
 import { limparMundo, montarMundo, type AtorDeTeste } from "./_maquina-de-teste";
@@ -356,6 +356,31 @@ async function main() {
         desfeitas.length > 0 && desfeitas.every((id) => linhas.filter((l) => l.target_id === id).length === 1) && linhas.length === desfeitas.length,
         { linhas: linhas.length, desfeitas: desfeitas.length },
       );
+    });
+
+    // ============================================================ i
+    await rodar("i. a desfeita sai do Meu Dia", async () => {
+      const { itensDoEmporioNoDia } = await import("@/lib/actions/emporio-meu-dia");
+      // Loja só deste caso, com a chave ligada: o total aguardando é exatamente o que ele cria.
+      const L3 = (await P.establishment.create({ data: { tenant_id: A.tenantId, name: `M298 Loja do Meu Dia ${stamp}`, company_id: companyId, handover_confirmation_required: true } })).id as string;
+      const R3 = (await P.cashRegister.create({ data: { tenant_id: A.tenantId, establishment_id: L3, number: 1 } })).id as string;
+      await vincularTodas(P, A.tenantId, [gestor.id], [L3]);
+      const saldo = await Cx.saldoInicialCaixaAction(db, owner, { cash_register_id: R3, amount: 100 });
+      if (!saldo.ok) throw new Error(`saldo inicial: ${JSON.stringify(saldo)}`);
+      const T = (await abrirTurnoDeTeste(db, owner, L3)).id;
+      const aDesfazer = await sangrar(owner, T, 17);
+      const aFicar = await sangrar(owner, T, 23);
+      const aviso = async () => (await itensDoEmporioNoDia(db, gestor)).find((i) => i.chave === `emporio_entrega:${L3}`);
+      const centavos = (v: number | null | undefined) => (typeof v === "number" ? Math.round(v * 100) : null);
+      const antes = await aviso();
+      check("(controle) o Meu Dia do Gestor mostra as duas aguardando: 4000 centavos", centavos(antes?.valor) === 4000, antes);
+      const r = await desfazer(owner, aDesfazer);
+      check("a de 17 é desfeita", r.ok === true, r);
+      const depois = await aviso();
+      check("depois de desfazer, o total cai o valor dela: 2300 centavos, a outra pendente continua", centavos(depois?.valor) === 2300, depois);
+      const r2 = await desfazer(owner, aFicar);
+      const fim = await aviso();
+      check("desfeita também a outra, o aviso da loja some", r2.ok === true && fim === undefined, fim ?? r2);
     });
   } finally {
     for (const id of tenants) {
