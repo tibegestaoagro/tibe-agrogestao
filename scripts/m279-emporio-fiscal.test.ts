@@ -58,7 +58,7 @@ async function main() {
   const { prisma } = await import("@/lib/prisma");
   const P = prisma as Dado;
   const acao = async (nome: string) => (await import(`@/lib/actions/emporio-${nome}`)) as Dado;
-  const [Acordos, Antec, Aprov, Aut, Cx, Cartoes, Cat, Centros, Cli, Compras, Conc, Conf, ConfR, Editar, Conv, Cred, Custo, Desp, Dre, Emp, Enc, Encontro, Entre, Equil, Equipe, Est, EstRes, Fech, Fin, Formas, Forn, Franq, Hist, Impr, Inicio, Itens, Limites, MaqAnexos, MaqCustos, Maq, Notas, Desfazer, Digitada, Orc, Primeiros, Prod, Proj, Receber, Rel, RelFin, RelTurno, Res, Turno, Transf, Vendas, Vended, MeuDia, Segm] =
+  const [Acordos, Antec, Aprov, Aut, Cx, Cartoes, Cat, Centros, Cli, Compras, Conc, Conf, ConfR, Editar, Conv, Cred, Custo, Desp, Dre, Emp, Enc, Encontro, Entre, Equil, Equipe, Est, EstRes, Fech, Fin, Formas, Forn, Franq, Hist, Impr, Inicio, Itens, Limites, MaqAnexos, MaqCustos, Maq, Notas, Desfazer, Digitada, Orc, Primeiros, Prod, Proj, Receber, Rel, RelFin, RelTurno, Res, Turno, Transf, Vendas, Vended, MeuDia, Segm, Categ] =
     await Promise.all(
       [
         "acordos", "antecipacao", "aprovacoes", "autorizacao", "caixa", "cartoes", "catalogo", "centros-de-custo", "clientes", "compras",
@@ -67,7 +67,7 @@ async function main() {
         "financeiro", "formas-pagamento", "fornecedores", "franqueados", "historico", "impressao", "inicio", "itens", "limites",
         "maquinas-anexos", "maquinas-custos", "maquinas-usadas", "notas", "notas-desfazer", "notas-digitada", "orcamentos",
         "primeiros-passos", "producao", "projecao", "receber", "relatorios", "relatorios-financeiro", "relatorio-turno", "resultado",
-        "turno", "transferencias", "vendas", "vendedores", "meu-dia", "segmentos",
+        "turno", "transferencias", "vendas", "vendedores", "meu-dia", "segmentos", "categorias",
       ].map(acao),
     );
   const { runSerializableTenantTransaction } = await import("@/lib/financial");
@@ -292,6 +292,7 @@ async function main() {
         "sales/[id]": () => Vendas.lerVendaAction(db, f, venda.data.id),
         "sales/[id]/packing-list": () => Impr.lerRomaneioDaVendaAction(db, f, venda.data.id),
         "sales/[id]/receipt": () => Impr.lerImpressoDaVendaAction(db, f, venda.data.id),
+        "product-categories": () => Categ.listarCategoriasAction(db, f),
         segments: () => Segm.listarSegmentosAction(db, f),
         sellers: () => Vended.listarVendedoresAction(db, f),
         "sellers/[id]": () => Vended.lerVendedorAction(db, f, x),
