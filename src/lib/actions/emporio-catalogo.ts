@@ -1506,7 +1506,9 @@ export async function editarProdutoEmporioAction(
     // Q711: a troca de tipo se confere e se grava na mesma transação serializável.
     const recusado = await runSerializableTenantTransaction(db, async (tx) => {
       const tipoAntes = (await tx.emporioProduct.findFirst({ where: { id }, select: { kind: true } }))?.kind ?? atual.kind;
-      const tipoDepois = tipoNovo ?? tipoAntes;
+      // Sem `kind`, `is_supply` que só repete o que o produto já é não muda o tipo.
+      const repetido = input.kind === undefined && input.is_supply === ehInsumo(tipoAntes);
+      const tipoDepois = repetido ? tipoAntes : (tipoNovo ?? tipoAntes);
       const trocaRecusada = await recusaTrocaDeTipo(tx, { id, product_id: atual.product_id }, tipoAntes, tipoDepois);
       if (trocaRecusada) return trocaRecusada;
       if (input.brand !== undefined || (nomeNovo !== undefined && nomeNovo !== base?.name)) {
@@ -1525,7 +1527,7 @@ export async function editarProdutoEmporioAction(
           ...(input.manufacturer !== undefined ? { manufacturer: aparar(input.manufacturer) } : {}),
           ...(codigo !== undefined ? { internal_code: codigo } : {}),
           ...(input.species !== undefined ? { species: especiesUnicas(input.species) } : {}),
-          ...(tipoNovo !== undefined ? { kind: tipoNovo, is_supply: ehInsumo(tipoNovo) } : {}),
+          ...(tipoNovo !== undefined ? { kind: tipoDepois, is_supply: ehInsumo(tipoDepois) } : {}),
           ...(input.reference_cost !== undefined ? { reference_cost: input.reference_cost } : {}),
           ...(input.track_sealed !== undefined ? { track_sealed: input.track_sealed } : {}),
           ...(input.track_lot !== undefined ? { track_lot: input.track_lot } : {}),
@@ -1778,30 +1780,14 @@ async function recusaTrocaDeTipo(
     return usado ? recusa("Este material já tem estoque ou nota e não muda de tipo.") : null;
   }
 
-  const impedimentos = [
+  const semVolta = [
     () => tx.emporioSaleItem.findFirst(onde),
     () => tx.emporioQuoteItem.findFirst(onde),
     () => tx.emporioPurchaseItem.findFirst(onde),
     () => tx.emporioReceivedInvoiceItem.findFirst(onde),
     () => tx.stockTransferItem.findFirst(onde),
+    // A composição do próprio produto não se apaga, só se troca.
     () => tx.composition.findFirst(onde),
-    () => tx.compositionItem.findFirst({ where: { component_emporio_product_id: p.id }, select: { id: true } }),
-    () =>
-      tx.presentationPrice.findFirst({
-        where: { price: { not: null }, presentation: { emporio_product_id: p.id } },
-        select: { id: true },
-      }),
-    () =>
-      tx.variableExpenseRule.findFirst({
-        where: {
-          OR: [
-            { emporio_product_id: p.id },
-            { packaging_emporio_product_id: p.id },
-            { presentation: { emporio_product_id: p.id } },
-          ],
-        },
-        select: { id: true },
-      }),
     // Só estoque inicial e contagem, no avulso, deixam o produto virar material.
     () =>
       tx.stockMovement.findFirst({
@@ -1813,11 +1799,38 @@ async function recusaTrocaDeTipo(
         select: { id: true },
       }),
   ];
-  for (const procurar of impedimentos) {
+  for (const procurar of semVolta) {
     if (await procurar()) {
       return recusa(
         "Este produto já teve venda, compra ou nota e não pode virar Uso e consumo. Renomeie este produto, arquive e cadastre o material como produto novo.",
       );
+    }
+  }
+
+  // A regra arquivada não conta: arquivar é o jeito da tela de tirá-la.
+  const desfaziveis = [
+    () => tx.compositionItem.findFirst({ where: { component_emporio_product_id: p.id }, select: { id: true } }),
+    () =>
+      tx.presentationPrice.findFirst({
+        where: { price: { not: null }, presentation: { emporio_product_id: p.id } },
+        select: { id: true },
+      }),
+    () =>
+      tx.variableExpenseRule.findFirst({
+        where: {
+          archived_at: null,
+          OR: [
+            { emporio_product_id: p.id },
+            { packaging_emporio_product_id: p.id },
+            { presentation: { emporio_product_id: p.id } },
+          ],
+        },
+        select: { id: true },
+      }),
+  ];
+  for (const procurar of desfaziveis) {
+    if (await procurar()) {
+      return recusa("Este produto tem preço de venda, composição ou regra de venda. Tire isso do produto e mude o tipo de novo.");
     }
   }
   return null;

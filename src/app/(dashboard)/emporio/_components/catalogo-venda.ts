@@ -25,7 +25,7 @@ export async function carregarCatalogoDeVenda(
     db.emporioProduct.findMany({
       where: {
         archived_at: null,
-        OR: [SO_DE_VENDA,{ presentations: { some: { id: { in: manter } } } }],
+        OR: [SO_DE_VENDA, { presentations: { some: { id: { in: manter } } } }],
       },
       select: {
         id: true,
