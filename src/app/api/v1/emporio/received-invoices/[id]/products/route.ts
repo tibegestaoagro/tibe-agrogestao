@@ -4,6 +4,7 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { criarProdutoPelaNotaAction } from "@/lib/actions/emporio-notas";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
+import { TIPOS_DO_PRODUTO } from "@/lib/emporio/tipo-do-produto";
 
 /**
  * POST /api/v1/emporio/received-invoices/:id/products  cria o produto (e, se pedida, a embalagem) de dentro da nota
@@ -17,6 +18,7 @@ const schema = z.object({
   base_unit: z.string({ error: "Escolha a unidade-base." }).min(1, "Escolha a unidade-base."),
   content_qty: z.number({ error: "Informe o conteúdo como número." }).nullish(),
   content_unit: z.string({ error: "Escolha a unidade do conteúdo." }).nullish(),
+  kind: z.enum(TIPOS_DO_PRODUTO, { error: "Escolha o tipo: Venda, Matéria-prima ou Uso e consumo." }).optional(),
   is_supply: z.boolean({ error: "Informe se o produto é insumo." }).optional(),
   presentation: z
     .object({

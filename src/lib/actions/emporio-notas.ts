@@ -11,6 +11,7 @@ import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/
 import { registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
+import { SO_USO_E_CONSUMO, type TipoDoProduto } from "@/lib/emporio/tipo-do-produto";
 import { lerNfe, type FretePorConta, type NfeLida } from "@/lib/emporio/nfe/ler-nfe";
 import { chaveNfseValida, chaveValida, formatarChave, normalizarChave, tipoDoDocumento, type TipoDoDocumento } from "@/lib/emporio/nfe/chave";
 import { FRASE_CHAVE_DE_NFSE } from "@/lib/emporio/nfe/digitada";
@@ -25,6 +26,7 @@ import { avisarFinanceiroDeContaLancada } from "@/lib/emporio/aviso-de-conta-lan
 import { lojaVisivel, lojasDoAtor } from "@/lib/actions/emporio-catalogo";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { reaisBr } from "@/lib/numero-br";
+import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 
 /**
  * Meu Empório, Onda B1: as notas recebidas pelo XML da NF-e. Importar guarda a nota como veio (itens, duplicatas
@@ -338,7 +340,7 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
   const links = await db.emporioSupplierItemLink.findMany({
     where: { supplier_id: nota.supplier_id, supplier_code: { in: nota.items.map((i) => i.supplier_code) } },
     include: {
-      emporio_product: { select: { archived_at: true, is_supply: true } },
+      emporio_product: { select: { archived_at: true, kind: true } },
       presentation: { select: { archived_at: true } },
     },
   });
@@ -357,6 +359,22 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
         ].map((x) => x.id),
   );
 
+  // Q715: na despesa, só vale o material ainda ativo e de uso e consumo, com a embalagem ativa dele.
+  const idsDeDespesa = [...links, ...corrigidos]
+    .filter((l) => l.destination === "despesa")
+    .map((l) => l.emporio_product_id)
+    .filter((v): v is string => !!v);
+  const materiais = new Map(
+    idsDeDespesa.length === 0
+      ? []
+      : (
+          await db.emporioProduct.findMany({
+            where: { id: { in: idsDeDespesa }, archived_at: null, ...SO_USO_E_CONSUMO, ...NAO_E_MAQUINA },
+            select: { id: true, presentations: { where: { archived_at: null }, select: { id: true } } },
+          })
+        ).map((p) => [p.id, new Set(p.presentations.map((a) => a.id))] as const),
+  );
+
   // Centro do vínculo que não serve mais para despesa (inativo, de outro tipo ou com subcentros) não vem pré-selecionado.
   const idsDeCentro = [...new Set([...links, ...corrigidos].map((l) => l.cost_center_id).filter((v): v is string => !!v))];
   const centrosBons = new Set<string>();
@@ -372,7 +390,7 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
   const embalagens = eans.length
     ? await db.productPresentation.findMany({
         where: { barcode: { in: eans }, archived_at: null, emporio_product: { archived_at: null } },
-        select: { id: true, barcode: true, emporio_product_id: true, emporio_product: { select: { is_supply: true } } },
+        select: { id: true, barcode: true, emporio_product_id: true, emporio_product: { select: { kind: true } } },
       })
     : [];
   const porEan = new Map<string, typeof embalagens>();
@@ -392,8 +410,10 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
     const link = item.destination ? item : vinculo;
     if (link) {
       // Com destino fixo o produto ligado não é usado, então arquivado não esconde o centro de custo.
+      const deDespesa = link.destination === "despesa";
       const arquivado =
         !destinoFixo &&
+        !deDespesa &&
         (item.destination
           ? arquivados.has(item.emporio_product_id ?? "") || arquivados.has(item.presentation_id ?? "")
           : !!vinculo?.emporio_product?.archived_at || !!vinculo?.presentation?.archived_at);
@@ -403,7 +423,7 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
         // Brinde é desta nota, e não do código: lembrado de outra, o item pago entraria a custo zero e sem conta a pagar.
         if (!item.destination && peloCfop && entraNaCompra(link.destination)) {
           if (peloCfop.destino === "bonificacao") s.destination = "bonificacao";
-          else if (link.destination === "bonificacao") s.destination = vinculo?.emporio_product?.is_supply ? "materia_prima" : "mercadoria";
+          else if (link.destination === "bonificacao") s.destination = vinculo?.emporio_product?.kind === "materia_prima" ? "materia_prima" : "mercadoria";
         }
         if (link.destination === "despesa") {
           if (link.consumption_class === null) {
@@ -416,8 +436,11 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
             s.consumption_class = link.consumption_class;
           }
         }
-        s.emporio_product_id = link.emporio_product_id;
-        s.presentation_id = link.presentation_id;
+        const embalagensDoMaterial = deDespesa ? materiais.get(link.emporio_product_id ?? "") : undefined;
+        const semMaterial =
+          deDespesa && (!embalagensDoMaterial || (!!link.presentation_id && !embalagensDoMaterial.has(link.presentation_id)));
+        s.emporio_product_id = semMaterial ? null : link.emporio_product_id;
+        s.presentation_id = semMaterial ? null : link.presentation_id;
         if (link.cost_center_id && centrosBons.has(link.cost_center_id)) s.cost_center_id = link.cost_center_id;
         else if (link.cost_center_id) s.warning = AVISO_CENTRO_INVALIDO;
         s.source = item.destination ? "correcao" : "vinculo";
@@ -425,11 +448,19 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
     }
     if (!destinoFixo && !s.source && item.ean && CODIGO_DE_BARRAS.test(item.ean)) {
       const achadas = porEan.get(item.ean) ?? [];
-      if (achadas.length === 1) {
+      const kind = achadas.length === 1 ? achadas[0].emporio_product.kind : null;
+      // Q715: material não entra como bonificação; nesse CFOP a linha vem sem produto.
+      if (achadas.length === 1 && !(kind === "uso_consumo" && peloCfop?.destino === "bonificacao")) {
         s.emporio_product_id = achadas[0].emporio_product_id;
         s.presentation_id = achadas[0].id;
-        // O produto achado vale mais que o CFOP (5.102 é Uso e consumo e o esconderia); só a bonificação vence.
-        s.destination = peloCfop?.destino === "bonificacao" ? "bonificacao" : achadas[0].emporio_product.is_supply ? "materia_prima" : "mercadoria";
+        if (kind === "uso_consumo") {
+          s.destination = "despesa";
+          s.consumption_class = peloCfop?.destino === "despesa" ? peloCfop.classe : null;
+          s.asks_consumption_class = s.consumption_class === null;
+        } else {
+          // O produto achado vale mais que o CFOP (5.102 é Uso e consumo e o esconderia); só a bonificação vence.
+          s.destination = peloCfop?.destino === "bonificacao" ? "bonificacao" : kind === "materia_prima" ? "materia_prima" : "mercadoria";
+        }
         s.warning = null;
         s.source = "ean";
       } else if (achadas.length > 1) {
@@ -1091,6 +1122,18 @@ export async function descartarNotaAction(
   return nova ? ok(await viewDe(db, nova)) : NAO_ACHADA();
 }
 
+/** Q715: nota que deixa de estar lançada leva junto as entradas de material, mesmo que o saldo fique negativo. */
+export async function cancelarEntradasDeMaterialNaTx(tx: Prisma.TransactionClient, notaId: string): Promise<number> {
+  const r = await tx.stockMovement.updateMany({
+    where: { received_invoice_item: { invoice_id: notaId }, canceled_at: null },
+    data: { canceled_at: new Date(), canceled_reason: "A nota voltou para pendente" },
+  });
+  return r.count;
+}
+
+export const trechoDasEntradas = (total: number) =>
+  total === 0 ? "" : total === 1 ? "; 1 entrada de material saiu do estoque" : `; ${total} entradas de material saíram do estoque`;
+
 /** Q612, Q627: a recusa de quem lança sem pagar, no lançamento que não é dele ou já foi pago. */
 export const recusaDeDesfazerDoFiscal = () =>
   fail("FORBIDDEN", "Você só desfaz o lançamento que fez e que ainda não tem pagamento.", 403);
@@ -1126,6 +1169,7 @@ export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator:
         : { status: "pendente", discard_reason: null, discarded_at: null, discarded_by_id: null },
     });
     if (r.count === 0) return "mudou" as const;
+    const saidas = daLancada ? await cancelarEntradasDeMaterialNaTx(tx as unknown as Prisma.TransactionClient, nota.id) : 0;
     if (daLancada) {
       await tx.emporioReceivedInvoiceEntry.deleteMany({ where: { invoice_id: nota.id } });
       await tx.emporioReceivedInvoiceItem.updateMany({
@@ -1137,7 +1181,7 @@ export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator:
       action: "nota.voltar_pendente",
       target_type: "nota",
       target_id: nota.id,
-      summary: `Voltou ${doc.o} ${doc.nome} de ${nota.supplier.name} para pendente${daLancada ? ` (estava ${doc.lancado})` : ""} (chave ${formatarChave(nota.access_key)}${trechoDoArquivo(hash)})`,
+      summary: `Voltou ${doc.o} ${doc.nome} de ${nota.supplier.name} para pendente${daLancada ? ` (estava ${doc.lancado})` : ""} (chave ${formatarChave(nota.access_key)}${trechoDoArquivo(hash)})${trechoDasEntradas(saidas)}`,
     });
     return "ok" as const;
   });
@@ -1163,6 +1207,7 @@ export type LancarNotaInput = {
     destination: Destino;
     /** só na despesa: Tributado ou ST é Uso e consumo, `servico` é Prestação de serviço; ausente ou nulo é Outra despesa */
     consumption_class?: ClasseDeConsumo | null;
+    /** na despesa (Q714), só em Uso e consumo: o material que entra no estoque */
     emporio_product_id?: string | null;
     presentation_id?: string | null;
   }[];
@@ -1278,9 +1323,60 @@ export async function lancarNotaAction(
 
   const idsDeProduto = [...new Set([...escolhidos.values()].map((i) => idOuNulo(i.emporio_product_id)).filter((v): v is string => !!v))];
   const produtos = idsDeProduto.length
-    ? await db.emporioProduct.findMany({ where: { id: { in: idsDeProduto } }, select: { id: true, base_unit: true, is_supply: true, presentations: { select: { id: true, base_qty: true } } } })
+    ? await db.emporioProduct.findMany({
+        where: { id: { in: idsDeProduto } },
+        select: {
+          id: true, product_id: true, base_unit: true, kind: true, archived_at: true,
+          product: { select: { name: true } },
+          presentations: { select: { id: true, base_qty: true, archived_at: true } },
+        },
+      })
     : [];
   const produtoPorId = new Map(produtos.map((p) => [p.id, p]));
+  const recusaDeQuantidade = (numero: number, base: number, unidade: string) =>
+    unidade === "unidade" && !Number.isInteger(base)
+      ? RECUSA_ITENS(
+          `O item ${numero} dá ${base.toLocaleString("pt-BR")} na unidade-base, e o produto só aceita quantidade inteira. Escolha outra embalagem.`,
+        )
+      : null;
+
+  // Q714: o produto na linha de despesa (e o material fora dela), antes de qualquer gravação.
+  const entradas = new Map<number, { product_id: string; quantity: number }>();
+  for (const [indice, e] of input.items.entries()) {
+    const produtoId = idOuNulo(e.emporio_product_id);
+    if (!produtoId) continue;
+    const campo = `items.${indice}.emporio_product_id`;
+    const num = e.item_number;
+    const p = produtoPorId.get(produtoId);
+    if (e.destination !== "despesa") {
+      if (p?.kind !== "uso_consumo") continue;
+      return fail(
+        "PRODUTO_DE_USO_E_CONSUMO",
+        `O item ${num} aponta para ${p.product.name}, que é material de uso e consumo. Escolha o destino Uso e consumo.`,
+        422,
+        campo,
+      );
+    }
+    if (tipo !== "nfe" || (e.consumption_class !== "tributado" && e.consumption_class !== "st")) {
+      return fail("NAO_E_USO_E_CONSUMO", `O item ${num}: só a linha de Uso e consumo aceita produto.`, 422, campo);
+    }
+    // Produto e embalagem: as mesmas recusas da linha de mercadoria.
+    if (!p) return fail("NOT_FOUND", "Produto não encontrado.", 404, "items");
+    if (p.kind !== "uso_consumo") {
+      return fail("NAO_E_USO_E_CONSUMO", `O item ${num}: só material de uso e consumo pode ser ligado a uma despesa.`, 422, campo);
+    }
+    if (p.archived_at) return RECUSA_ITENS("Um dos produtos está arquivado.");
+    const embalagemId = idOuNulo(e.presentation_id);
+    const emb = embalagemId ? p.presentations.find((x) => x.id === embalagemId) : undefined;
+    if (embalagemId && !emb) return RECUSA_ITENS("A apresentação não pertence ao produto.");
+    if (emb?.archived_at) return RECUSA_ITENS("Uma das apresentações está arquivada.");
+    const base = Math.round(n(nota.items.find((x) => x.item_number === num)!.quantity) * (emb ? n(emb.base_qty) : 1) * 1000) / 1000;
+    if (!(base > 0)) return RECUSA_ITENS("A quantidade de cada item deve ser maior que zero.");
+    const quebrada = recusaDeQuantidade(num, base, p.base_unit);
+    if (quebrada) return quebrada;
+    entradas.set(num, { product_id: p.product_id, quantity: base });
+  }
+
   for (const item of nota.items) {
     const e = escolhidos.get(item.item_number)!;
     if (!entraNaCompra(e.destination)) continue;
@@ -1290,11 +1386,8 @@ export async function lancarNotaAction(
     if (!p) return fail("NOT_FOUND", "Produto não encontrado.", 404, "items");
     const emb = idOuNulo(e.presentation_id) ? p.presentations.find((x) => x.id === idOuNulo(e.presentation_id)) : undefined;
     const base = Math.round(n(item.quantity) * (emb ? n(emb.base_qty) : 1) * 1000) / 1000;
-    if (p.base_unit === "unidade" && !Number.isInteger(base)) {
-      return RECUSA_ITENS(
-        `O item ${item.item_number} dá ${base.toLocaleString("pt-BR")} na unidade-base, e o produto só aceita quantidade inteira. Escolha outra embalagem.`,
-      );
-    }
+    const quebrada = recusaDeQuantidade(item.item_number, base, p.base_unit);
+    if (quebrada) return quebrada;
   }
 
   const doc = documentoDaNota(nota);
@@ -1455,11 +1548,27 @@ export async function lancarNotaAction(
           // `nao_se_aplica` distingue a Outra despesa escolhida do vínculo de antes, que é nulo.
           // Q602: no CT-e e na NFS-e a classe é do servidor.
           consumption_class: despesa ? (tipo !== "nfe" ? ("servico" as const) : (e.consumption_class ?? ("nao_se_aplica" as const))) : null,
-          emporio_product_id: despesa ? null : idOuNulo(e.emporio_product_id),
-          presentation_id: despesa ? null : idOuNulo(e.presentation_id),
+          emporio_product_id: idOuNulo(e.emporio_product_id),
+          // Na despesa, embalagem sem produto não quer dizer nada.
+          presentation_id: despesa && !entradas.has(item.item_number) ? null : idOuNulo(e.presentation_id),
           cost_center_id: despesa ? centroDaDespesa : null,
         };
         await tx.emporioReceivedInvoiceItem.updateMany({ where: { invoice_id: nota.id, item_number: item.item_number }, data: dados });
+        // Q714, Q722: a quantidade do material entra como movimento, sem custo (o dinheiro está na conta).
+        const entrada = entradas.get(item.item_number);
+        if (entrada) {
+          await tx.stockMovement.create({
+            data: scoped({
+              product_id: entrada.product_id,
+              establishment_id: loja.id,
+              movement_type: "compra" as const,
+              quantity: entrada.quantity,
+              occurred_at: input.purchased_at,
+              received_invoice_item_id: item.id,
+              recorded_by_user_id: ator.id,
+            }),
+          });
+        }
         // Cada máquina usada é peça única: aprendida, a nota seguinte sugeriria uma que já entrou.
         if (dados.emporio_product_id && maquinas.has(dados.emporio_product_id)) continue;
         // O vínculo do fornecedor guarda a última escolha do código dele.
@@ -1468,7 +1577,7 @@ export async function lancarNotaAction(
         // Fora do total ele volta a ser sugerido como Bonificação de qualquer jeito.
         const brinde = !item.in_total && e.destination === "bonificacao";
         if (brinde && vinculo) continue;
-        if (brinde) dados.destination = produtoPorId.get(dados.emporio_product_id ?? "")?.is_supply ? "materia_prima" : "mercadoria";
+        if (brinde) dados.destination = produtoPorId.get(dados.emporio_product_id ?? "")?.kind === "materia_prima" ? "materia_prima" : "mercadoria";
         if (vinculo) {
           await tx.emporioSupplierItemLink.update({ where: { id: vinculo.id }, data: { ...dados, updated_by_user_id: ator.id } });
         } else {
@@ -1478,12 +1587,14 @@ export async function lancarNotaAction(
         }
       }
 
+      const materiais = new Set([...entradas.values()].map((x) => x.product_id)).size;
+      const noEstoque = materiais === 0 ? "" : materiais === 1 ? "; 1 material entrou no estoque" : `; ${materiais} materiais entraram no estoque`;
       await registrarNoHistorico(tx, ator, {
         action: "nota.lancar",
         establishment_id: loja.id,
         target_type: "nota",
         target_id: nota.id,
-        summary: `Lançou ${doc.o} ${doc.nome} de ${nota.supplier.name} como ${rotulo} na ${loja.name} (chave ${formatarChave(nota.access_key)}${trechoDoArquivo(hash)})`,
+        summary: `Lançou ${doc.o} ${doc.nome} de ${nota.supplier.name} como ${rotulo} na ${loja.name} (chave ${formatarChave(nota.access_key)}${trechoDoArquivo(hash)})${noEstoque}`,
       });
       return aAvisar;
     });
@@ -1517,7 +1628,8 @@ export type ProdutoPelaNotaInput = {
   base_unit?: string;
   content_qty?: number | null;
   content_unit?: string | null;
-  /** Q542: o produto criado para a matéria-prima nasce insumo */
+  /** Q716: o tipo do produto; sem ele, `is_supply` (Q542) ainda vale */
+  kind?: TipoDoProduto;
   is_supply?: boolean;
   presentation?: { name?: string; base_qty?: number; barcode?: string | null } | null;
 };
@@ -1555,6 +1667,7 @@ export async function criarProdutoPelaNotaAction(
     base_unit: input?.base_unit,
     content_qty: input?.content_qty,
     content_unit: input?.content_unit,
+    kind: input?.kind,
     is_supply: input?.is_supply,
   });
   if (!plano.ok) return plano;
@@ -1571,6 +1684,7 @@ export async function criarProdutoPelaNotaAction(
         content_qty: conteudoQty,
         content_unit: conteudoQty == null ? null : (input.content_unit ?? null),
         archived_at: null,
+        kind: plano.data.kind,
       },
       plano.data.nome,
       { name: pedida.name, base_qty: pedida.base_qty, barcode: pedida.barcode },
