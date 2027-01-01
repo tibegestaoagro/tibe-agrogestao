@@ -26,7 +26,7 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2027-01-01. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: desenho do tipo de produto em andamento (branch `emporio-tipo-de-produto`, rascunho `specs/2027-01-01-emporio-tipo-de-produto-design.md`, Q704 a Q727, aprovado pelo usuário em 01/01; plano `plans/2027-01-01-emporio-tipo-de-produto.md`, 15 tarefas em 8 ondas, esperando a aprovação dele para executar; nada de código ainda)
+### Agora: desenho do tipo de produto em andamento (branch `emporio-tipo-de-produto`, rascunho `specs/2027-01-01-emporio-tipo-de-produto-design.md`, Q704 a Q727, aprovado pelo usuário em 01/01; plano `plans/2027-01-01-emporio-tipo-de-produto.md`, aprovado em 01/01, em execução desde 11h28 com subagentes: 15 tarefas em 8 ondas; o registro de cada tarefa está na pasta `.superpowers/`, só no desktop)
 
 `main` publicada em `f39249df`, em produção desde 01/01/2027 09h20 (os quatro passos autorizados na conversa: ensaio da migração com ROLLBACK, migração no Neon, merge e push; deploy de Production com sucesso; `/docs/api` público já lista `emporio/product-categories` e `handovers/:id/undo`). O detalhe está em [historico/2027-01.md](historico/2027-01.md). O usuário respondeu em 31/12 a todas as decisões pendentes e pediu tudo implementado antes de 04/01 ("04/01 tem que estar o mais próximo do ideal"). Desenho: `specs/2026-12-31-emporio-decisoes-31-12-design.md` (Q669 a Q693), em três planos, os três publicados. O detalhe de cada um está no [historico/2026-12.md](historico/2026-12.md).
 
