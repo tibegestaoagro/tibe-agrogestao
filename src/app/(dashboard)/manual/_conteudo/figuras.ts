@@ -1289,7 +1289,7 @@ export const FIGURAS: Figura[] = [
   {
     id: "fiado-desconto",
     pagina: "/emporio/fiado",
-    papel: "vendedor",
+    papel: "gestor",
     legenda: "Recebendo fiado com desconto: o valor recebido é o dinheiro que entra",
     alt: "Painel Receber fiado com o desconto, o motivo, o valor recebido, o botão Acrescentar outro meio e a linha Dinheiro com o que entra e o que abate da conta",
     marcas: [

@@ -46,6 +46,34 @@ async function main() {
   const limpo = await limparForaDaDemonstracao(tenant_id);
   console.log(`Sujeira de outros cenarios apagada: ${limpo.lojas} lojas, ${limpo.clientes} clientes, ${limpo.contas} contas bancarias (${limpo.linhas} linhas).`);
 
+  // A figura 'caixa-entregas' mostra a loja que pede confirmacao (a chave nasce desligada, Q695).
+  await prisma.establishment.updateMany({ where: { tenant_id, name: "Loja da Rodovia" }, data: { handover_confirmation_required: true } });
+
+  // Sem entrega pendente a secao 'Aguardando o gerente' some: com a chave ligada, uma sangria de hoje fica esperando.
+  const rodovia = await prisma.establishment.findFirstOrThrow({ where: { tenant_id, name: "Loja da Rodovia" } });
+  const pendente = await prisma.cashHandover.findFirst({ where: { tenant_id, establishment_id: rodovia.id, confirmed_at: null, undone_at: null } });
+  if (!pendente) {
+    const aberto = await prisma.cashSession.findFirstOrThrow({ where: { tenant_id, establishment_id: rodovia.id, open_register_id: { not: null } } });
+    const { sangriaAction } = await import("@/lib/actions/emporio-turno");
+    const { prismaForTenant: escopado } = await import("@/lib/prisma");
+    const r = await sangriaAction(escopado(tenant_id), { id: owner.id, role: owner.role }, aberto.id, {
+      operation_key: `manual-emporio-sangria-pendente-${Date.now().toString(36)}`,
+      amount: 100,
+      notes: "Sangria do meio do dia",
+    });
+    if (!r.ok) throw new Error(`sangria pendente: ${r.message}`);
+  }
+
+  // Fornecedores que outros cenarios deixaram empurram os da demonstracao para fora da figura: arquivados.
+  await prisma.emporioSupplier.updateMany({
+    where: {
+      tenant_id,
+      archived_at: null,
+      name: { notIn: ["Nutrisul Rações e Suplementos", "Vet Campo Medicamentos Veterinários", "Ferragens e Cordoalhas Planalto", "Agropecuária Vale Verde Distribuidora", "Fazenda Boa Vista"] },
+    },
+    data: { archived_at: new Date() },
+  });
+
   // Onda 5a: o Vender oferece o cartao pela forma de pagamento. A figura do pagamento precisa de uma forma ligada (cartao)
   // e outra "Outro" (marketplace), na conta da demonstracao. Idempotente pelo nome.
   const { prismaForTenant } = await import("@/lib/prisma");
