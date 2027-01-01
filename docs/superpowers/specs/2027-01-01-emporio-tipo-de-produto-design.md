@@ -1,7 +1,8 @@
 # Meu Empório: tipo de produto (venda, matéria-prima, uso e consumo)
 
 Desenho de 01/01/2027, para aprovação do usuário. Pedido 8 da reunião de 28/12 (Entrega B do desenho
-`2026-12-28-emporio-ajustes-28-12-design.md`, §8). Decisões Q704 a Q724.
+`2026-12-28-emporio-ajustes-28-12-design.md`, §8). Decisões Q704 a Q727. Passou por revisão independente em 01/01; as
+seis perguntas dela estão respondidas no texto (Q711, Q723 e Q725 a Q727, e a bonificação na seção 4).
 
 ## O pedido e o porquê
 
@@ -39,7 +40,8 @@ começa em 04/01.
 ## Como é hoje (levantado e conferido no código em 01/01)
 
 - O produto do Empório (`EmporioProduct`) tem só a marca `is_supply` ("Insumo: não se vende", Q486). Ela tira o
-  produto do Vender, do orçamento, das etiquetas e do "Sem vendas". O cadastro e a lista de Produtos não mudam com ela.
+  produto do Vender, do orçamento, das etiquetas e do "Sem vendas". Na lista e na ficha de Produtos ela só acrescenta
+  o selo "Insumo": o produto aparece do mesmo jeito.
 - O insumo tem estoque normal: entra pela compra e pela nota, entra na produção e sai como peça na reforma de máquina.
 - Na nota recebida o destino é por linha (`mercadoria`, `materia_prima`, `despesa`, `bonificacao`). "Uso e consumo" é
   `despesa` com a classe Tributado ou ST; "Outra despesa" é `despesa` sem classe; CT-e e NFS-e são sempre despesa de
@@ -94,9 +96,15 @@ começa em 04/01.
   (`is_supply` verdadeiro quando `kind` não é `venda`), para o código anterior continuar funcionando num rollback.
   Tirar a coluna é dívida registrada, para uma entrega seguinte.
 - Na tela, a palavra "Insumo" dá lugar a "Matéria-prima" em todo lugar (cadastro, selo da lista, recusas).
-- **Q711.** Trocar entre Venda e Matéria-prima continua livre, como a caixinha de hoje. Trocar para Uso e consumo, ou
-  sair dele, só é aceito enquanto o produto não tem movimento de estoque, não está em nota nem em compra e não tem
-  preço de venda. Fora disso a recusa explica e manda cadastrar um produto novo.
+- **Q711.** Trocar entre Venda e Matéria-prima continua livre, como a caixinha de hoje.
+  - Virar Uso e consumo é aceito quando o produto nunca foi vendido, nunca entrou por compra nem por nota, não tem
+    preço de venda, não está em composição de produção, em transferência nem em regra de "vendeu, pagou". Saldo que
+    veio de estoque inicial ou de contagem não impede: a quantidade fica, e o custo deixa de contar. As embalagens
+    dele passam a "Só para compra".
+  - Com compra ou venda no passado a troca é recusada: aquele dinheiro entrou como mercadoria, e trocar o tipo
+    tiraria o valor do estoque sem passar pelo resultado. A recusa explica e manda renomear o produto antigo,
+    arquivá-lo e cadastrar o material (o nome é único, arquivados inclusive).
+  - Sair de Uso e consumo só é aceito sem nenhum movimento e sem nota ligada.
 - **Q712.** O produto de uso e consumo não tem preço nem embalagem de venda. Toda embalagem dele é "Só para compra"
   e nunca é controlada como embalagem fechada: o estoque dele é sempre na unidade-base.
 
@@ -113,13 +121,23 @@ começa em 04/01.
 | Nota: linha Uso e consumo | não | não | sim |
 | Produção e transferência | sim | sim | não |
 | Peça no custo de máquina usada | sim | sim | não |
+| Embalagem da regra "vendeu, pagou" | sim | sim | não |
 | Estoque: saldo | sim | sim | sim, em vista própria |
 | Valor do estoque, Estatísticas, "Estoque e resultado", prévia do custo | sim | sim | não |
-| Contagem, mínimo e máximo, "Encaminhar à Lista" | sim | sim | sim |
+| Contagem, mínimo e máximo | sim | sim | sim |
+| Estoque inicial | sim | sim | sim, sem custo |
+| "Encaminhar à Lista" | sim | sim | não |
 | Registrar perda | sim | sim | não |
 | Registrar uso | não | não | sim |
 
 Cada "não" vale nos dois lados: a lista não mostra e a action recusa com uma frase que diz o caminho certo.
+
+- **Q725.** A embalagem do "vendeu, pagou" (sacola, copo, saco) não pode ser de uso e consumo: a regra gera despesa
+  pelo custo médio, e o uso e consumo não tem custo. Ela continua como Venda ou Matéria-prima.
+- **Q726.** O estoque inicial vale para o uso e consumo, sem o campo de custo. É o caminho para o material que já
+  está na loja no começo do uso.
+- **Q727.** O uso e consumo não é encaminhado à Lista nesta entrega: o "comprei" de um item de loja cria uma compra
+  (`src/lib/actions/shopping-items.ts`), e a compra recusa o uso e consumo.
 
 ### 3. Cadastro
 
@@ -151,6 +169,8 @@ Cada "não" vale nos dois lados: a lista não mostra e a action recusa com uma f
   Uso e consumo.
 - Os nomes combinados com a contabilidade ("PRODUTO USO E CONSUMO (TRIBUTADO)" e "ST") continuam sendo a classe da
   linha. O produto é informação a mais, e não troca a classe.
+- Material que chega como bonificação ou brinde não tem linha para apontar produto (a Bonificação recusa o uso e
+  consumo): o estoque dele entra pela contagem.
 
 ### 5. Registrar uso
 
@@ -175,6 +195,8 @@ Cada "não" vale nos dois lados: a lista não mostra e a action recusa com uma f
   Estatísticas, "Estoque e resultado" e a prévia do custo médio. Também não gera o aviso "com saldo e sem custo".
 - **Q723.** A ficha do produto de uso e consumo mostra "Compras deste material": as linhas de nota ligadas a ele
   (data, fornecedor, quantidade, valor) e o total dos últimos 12 meses. É onde se vê quanto se gastou com cada coisa.
+  Quem vê: Dono, Gerente geral, Financeiro, Fiscal, Administrativo e o Gestor da loja. Para Vendedor e Caixa o
+  quadro não aparece e a API não devolve os valores.
 - No histórico de movimentos da ficha, `utilizacao` aparece como "Uso".
 
 ### 8. Quem pode
@@ -215,21 +237,24 @@ A chave nova não pede coluna se as chaves do usuário forem texto livre; quem c
 
 ## Escolhas minhas, para o usuário conferir
 
-- **Q711.** Depois que o material tem movimento, ele não muda de tipo.
+- **Q711.** Um produto que já teve compra ou venda não vira uso e consumo: renomeia-se o antigo, arquiva-se e
+  cadastra-se o material. Com saldo só de estoque inicial ou de contagem, a troca é aceita.
 - **Q714.** O material entra no estoque ao lançar a nota, mesmo que ainda não tenha chegado; e só a linha "Uso e
   consumo" aceita produto ("Outra despesa" não).
 - **Q719 e Q713.** Sem "Registrar perda", sem transferência, sem produção e sem compra pela tela de Compras para o
   uso e consumo.
 - **Q721.** Chave própria para registrar uso, em vez de usar a chave da contagem ou a da perda.
-- **Q723.** "Compras deste material" na ficha, com o total de 12 meses.
-- **Q724.** Material comprado sem nota eletrônica: o dinheiro entra como hoje (conta a pagar avulsa) e o estoque
-  entra pela contagem. Não há um botão "Registrar entrada".
+- **Q723.** "Compras deste material" na ficha, com o total de 12 meses, escondido de Vendedor e Caixa.
+- **Q724.** Material comprado sem nota eletrônica, e o que chega como brinde: o dinheiro entra como hoje (conta a
+  pagar avulsa) e o estoque entra pela contagem ou pelo estoque inicial. Não há um botão "Registrar entrada".
+- **Q725.** Sacola, copo e saco da regra "vendeu, pagou" não são uso e consumo: ficam como Matéria-prima.
+- **Q727.** O uso e consumo não vai para a Lista de compras nesta entrega.
 
 ## O que fica com quem constrói
 
 - Como centralizar os filtros por tipo (hoje há `NAO_E_MAQUINA` num lugar só; o tipo merece o mesmo).
 - A frase de cada recusa e de cada linha de apoio, no tom das que existem.
-- Se a "Lista" do "Encaminhar à Lista" cria compra sozinha: se criar, o uso e consumo sai dela.
+
 - O desenho da vista "Uso e consumo" do Estoque dentro do kit de telas.
 
 ## Como se prova
