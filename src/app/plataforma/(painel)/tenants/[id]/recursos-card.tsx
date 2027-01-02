@@ -24,6 +24,11 @@ const RECURSOS: Record<string, { nome: string; efeito: string }> = {
     efeito:
       "Ligar o Meu Empório ativa o perfil de comércio da conta. Conta nova criada aqui e ligada antes do primeiro acesso entra direto como comércio, sem fazenda.",
   },
+  emporio_mudou: {
+    nome: "Empório no sistema próprio",
+    efeito:
+      "Ligar fecha o Meu Empório desta conta aqui no Tibé e mostra o endereço novo para a equipe. Nada é apagado: desligar reabre.",
+  },
 };
 
 /**
@@ -42,11 +47,13 @@ export default function RecursosCard({
   usuarios: UsuarioDaConta[];
   podeEditar: boolean;
 }) {
+  const temEmporio = recursos.some((r) => r.feature_key === "emporio" && r.enabled);
   return (
     <section className="rounded-lg border border-gray-800 bg-gray-900 p-5">
       <h2 className="text-sm font-semibold text-gray-300">Recursos em teste</h2>
       <div className="mt-3 divide-y divide-gray-800">
-        {recursos.map((r) => (
+        {/* A mudança só faz sentido na conta que tem o Empório ligado. */}
+        {recursos.filter((r) => r.feature_key !== "emporio_mudou" || r.enabled || temEmporio).map((r) => (
           <LinhaDeRecurso
             key={r.feature_key}
             tenantId={tenantId}
@@ -79,8 +86,11 @@ function LinhaDeRecurso({
   const [confirmandoDesligar, setConfirmandoDesligar] = useState(false);
   // No Empório quem vê é definido pela Equipe, dentro da conta (F6b, Q119): não há lista de usuários.
   const ehEmporio = recurso.feature_key === "emporio";
+  // A mudança vale para a conta inteira: também não há lista.
+  const ehMudanca = recurso.feature_key === "emporio_mudou";
+  const semLista = ehEmporio || ehMudanca;
   const [escopo, setEscopo] = useState<"conta" | "usuarios">(
-    !ehEmporio && recurso.user_ids.length > 0 ? "usuarios" : "conta",
+    !semLista && recurso.user_ids.length > 0 ? "usuarios" : "conta",
   );
   const [marcados, setMarcados] = useState<string[]>(recurso.user_ids);
   const [pending, setPending] = useState(false);
@@ -142,15 +152,19 @@ function LinhaDeRecurso({
             {recurso.enabled
               ? ehEmporio
                 ? "Ligado para o Dono e a Equipe"
+                : ehMudanca
+                ? "Fechado no Tibé, com o endereço novo"
                 : recurso.user_ids.length > 0
                   ? `Ligado só para: ${nomesDosUsuarios.join(", ") || `${recurso.user_ids.length} usuário(s)`}`
                   : "Ligado para a conta inteira"
-              : "Desligado"}
+              : ehMudanca
+                ? "Aberto no Tibé"
+                : "Desligado"}
           </p>
         </div>
         {podeEditar && !editando && !confirmandoDesligar && (
           <div className="flex gap-2">
-            {!(ehEmporio && recurso.enabled) && (
+            {!(semLista && recurso.enabled) && (
               <button
                 type="button"
                 onClick={() => {
@@ -239,7 +253,7 @@ function LinhaDeRecurso({
           }}
           className="mt-3 space-y-3 rounded-md border border-gray-700 p-3"
         >
-          {!ehEmporio && (
+          {!semLista && (
           <fieldset className="space-y-2">
             <legend className="text-xs text-gray-400">Quem usa</legend>
             <label className="flex items-center gap-2 text-sm text-white">

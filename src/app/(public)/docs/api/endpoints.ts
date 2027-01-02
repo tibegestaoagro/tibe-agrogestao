@@ -4878,7 +4878,7 @@ export const GROUPS: Group[] = [
         method: "PUT",
         path: "/api/platform/tenants/:id/features/:key",
         auth: "Sessão de PlatformUser · só master_admin",
-        description: "Liga ou desliga um recurso da conta. `user_ids` (opcional) restringe a quem da conta vê; vazio ou ausente libera a conta inteira, e a lista enviada substitui a anterior. Ligar `emporio` também ativa o perfil `emporio`; desligar só o desativa, sem apagar dado. 404 `NOT_FOUND` para chave ou conta desconhecida, 422 em `user_ids` quando algum usuário não é da conta.",
+        description: "Liga ou desliga um recurso da conta. `user_ids` (opcional) restringe a quem da conta vê; vazio ou ausente libera a conta inteira, e a lista enviada substitui a anterior. Ligar `emporio` também ativa o perfil `emporio`; desligar só o desativa, sem apagar dado. Ligar `emporio_mudou` fecha o Empório da conta, que passou ao sistema próprio: as rotas dele respondem 403 `EMPORIO_MUDOU` e as telas levam ao endereço novo. 404 `NOT_FOUND` para chave ou conta desconhecida, 422 em `user_ids` quando algum usuário não é da conta.",
         request: `{ "enabled": true, "user_ids": ["cl..."] }`,
         response: `200
 { "data": { "feature_key": "emporio", "enabled": true, "user_ids": ["cl..."] }, "meta": {} }`,

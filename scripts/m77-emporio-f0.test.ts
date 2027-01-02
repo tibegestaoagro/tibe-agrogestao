@@ -193,6 +193,31 @@ async function comBanco() {
       check("perfil emporio inativo: não vê, apesar do TenantFeature enabled", !(await ve(A.t.id, A.owner.id)));
     }
 
+    console.log("\n10b. Empório mudou para o sistema próprio: fecha com aviso, sem mexer no perfil");
+    {
+      const { emporioMudou, requireFeatureApi, ENDERECO_DO_EMPORIO_NOVO } = await import("@/lib/features");
+      const api = async (tenant: string, user: { id: string; role: string }) => {
+        const r = await requireFeatureApi({ id: user.id, tenant_id: tenant, role: user.role } as Parameters<typeof requireFeatureApi>[0], "emporio");
+        return r ? { status: r.error.status, texto: await r.error.text() } : null;
+      };
+      await setTenantFeatureAction({ tenantId: A.t.id, key: "emporio", enabled: true });
+      await setTenantFeatureAction({ tenantId: B.t.id, key: "emporio", enabled: true });
+      check("antes: a API abre", (await api(A.t.id, A.outro)) === null);
+      const r = await setTenantFeatureAction({ tenantId: A.t.id, key: "emporio_mudou", enabled: true });
+      check("ok", r.ok === true, r.ok ? "" : r.message);
+      check("Dono e Vendedor deixam de ver", !(await ve(A.t.id, A.owner.id)) && !(await ve(A.t.id, A.outro.id)));
+      const fechada = await api(A.t.id, A.outro);
+      check("a API recusa com 403 e o endereço novo", fechada?.status === 403 && fechada.texto.includes("EMPORIO_MUDOU") && fechada.texto.includes(ENDERECO_DO_EMPORIO_NOVO), JSON.stringify(fechada));
+      check("o perfil emporio continua ativo", (await perfil(A.t.id))?.active === true);
+      check("a outra conta não muda", (await ve(B.t.id, B.owner.id)) && !(await emporioMudou(B.t.id)) && (await api(B.t.id, B.outro)) === null);
+      await setTenantFeatureAction({ tenantId: A.t.id, key: "emporio_mudou", enabled: false });
+      check("desligar reabre para os dois", (await ve(A.t.id, A.owner.id)) && (await ve(A.t.id, A.outro.id)) && (await api(A.t.id, A.outro)) === null);
+      await setTenantFeatureAction({ tenantId: A.t.id, key: "emporio", enabled: false });
+      const desligada = await api(A.t.id, A.owner);
+      check("recurso desligado sem a mudança continua 404", desligada?.status === 404, JSON.stringify(desligada));
+      await setTenantFeatureAction({ tenantId: B.t.id, key: "emporio", enabled: false });
+    }
+
     console.log("\n11. CHECK do StockMovement: exatamente um entre property_id e establishment_id");
     {
       const db = prismaForTenant(A.t.id);

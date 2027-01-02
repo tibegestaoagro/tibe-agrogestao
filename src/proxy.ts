@@ -127,7 +127,7 @@ const proxyDoAuth = auth(async (req) => {
  * fechada para ele. As páginas fora do painel que o gate de sessão usa
  * (trocar senha, escolher plano, onboarding) ficam de fora da trava.
  */
-const FORA_DO_PAINEL = ["/trocar-senha", "/escolher-plano", "/onboarding"];
+const FORA_DO_PAINEL = ["/trocar-senha", "/escolher-plano", "/onboarding", "/emporio-mudou"];
 
 /** Marca de "usuário desativado": o proxy encerra a sessão em vez de só redirecionar. */
 const SESSAO_ENCERRADA = "sessao-encerrada";
