@@ -18,6 +18,7 @@ import { transferenciasParadasAction } from "@/lib/actions/emporio-transferencia
 import { precisaReporAction } from "@/lib/actions/emporio-estoque";
 import { papelDoEmporio } from "@/lib/emporio/papel";
 import { lerItensDoDiaCompleto, resumoDoEmporio, veEmporio } from "@/lib/actions/emporio-meu-dia";
+import { ENDERECO_DO_EMPORIO_NOVO, emporioMudou } from "@/lib/features";
 
 /**
  * Meu Dia (Módulo 38): "o produtor não procura o que precisa fazer; o TIBÉ
@@ -122,11 +123,13 @@ export default async function MeuDiaPage() {
 
   const mostraEmporio = await veEmporio(user);
   /* F6b (Q120): quem é só da loja não vê nada da fazenda, nem o resumo, nem o histórico. */
-  const papelEmporio = mostraEmporio ? await papelDoEmporio(db, user) : null;
+  const papelEmporio = await papelDoEmporio(db, user);
   /* O Financeiro não tem o que fazer no Meu Dia: a casa dele é o Financeiro, e
      é para cá que o login manda todos. */
-  if (papelEmporio?.papel === "financeiro") redirect("/emporio/financeiro");
-  const soLoja = papelEmporio?.soDaLoja ?? false;
+  if (mostraEmporio && papelEmporio.papel === "financeiro") redirect("/emporio/financeiro");
+  // Vale também com o Empório fechado nesta conta: fechar não abre a fazenda para a equipe da loja.
+  const soLoja = papelEmporio.soDaLoja;
+  const mudou = papelEmporio.papel === "dono" && (await emporioMudou(user.tenant_id));
 
   const [itens, resumo, historico, workers, properties] = await Promise.all([
     lerItensDoDiaCompleto(db, user, { property_id: propertyId }),
@@ -158,6 +161,15 @@ export default async function MeuDiaPage() {
         </h1>
         {podeEscrever && !soLoja && <TaskForm workers={workers} properties={properties} />}
       </div>
+
+      {mudou && (
+        <p role="status" className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
+          O Meu Empório mudou de endereço.{" "}
+          <a href={ENDERECO_DO_EMPORIO_NOVO} className="inline-flex min-h-11 items-center font-medium underline sm:min-h-0">
+            Abrir o Meu Empório
+          </a>
+        </p>
+      )}
 
       <Secao titulo="Atenção" itens={dia.atencao} podeEscrever={podeEscrever} />
       <Secao

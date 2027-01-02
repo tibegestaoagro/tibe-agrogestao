@@ -6,7 +6,7 @@ import { requireSessionGateForPage } from "@/lib/session-gate";
 import { getBillingState, isBillingExemptPath } from "@/lib/billing-access";
 import { getActivePropertyId } from "@/lib/active-property";
 import { buildNavItems } from "@/lib/nav";
-import { isFeatureVisibleForUser } from "@/lib/features";
+import { emporioMudou, isFeatureVisibleForUser } from "@/lib/features";
 import { papelDoEmporio } from "@/lib/emporio/papel";
 import { menuDoEmporio } from "@/lib/emporio/menu";
 import { destinoDoSoDaLoja, paginaPermitidaAoSoDaLoja } from "@/lib/emporio/paginas-do-so-da-loja";
@@ -52,6 +52,8 @@ export default async function DashboardLayout({
   // então não há laço (lá o 404 do recurso responde).
   const papelEmporio = await papelDoEmporio(await getTenantDb(), user);
   const soDaLoja = papelEmporio.soDaLoja;
+  // O login e o aplicativo instalado caem em /meu-dia: sem isto, a equipe da loja não saberia do endereço novo.
+  if (soDaLoja && (await emporioMudou(user.tenant_id))) redirect("/emporio-mudou");
   if (soDaLoja && pathname && !paginaPermitidaAoSoDaLoja(pathname)) redirect(destinoDoSoDaLoja(papelEmporio));
 
   // Nome do tenant da própria sessão (Tenant não é tenant-scoped; lookup por

@@ -52,8 +52,8 @@ confere("o cartao mostra Fechado no Tibé", "Fechado no Tibé" in linha(), linha
 
 passo("2. Toda porta do Empório leva ao aviso")
 for quem, portas in [
-    ("vendedor1", ["/emporio", "/emporio/vender", "/emporio/caixa", "/dashboard", "/emporio/imprimir/estoque"]),
-    ("gestor1", ["/emporio", "/emporio/estoque", "/emporio/vendas"]),
+    ("vendedor1", ["/meu-dia", "/emporio", "/emporio/vender", "/emporio/caixa", "/dashboard", "/emporio/imprimir/estoque", "/calculadoras"]),
+    ("gestor1", ["/meu-dia", "/emporio", "/emporio/estoque", "/emporio/vendas"]),
     ("owner", ["/emporio", "/emporio/financeiro", "/emporio/equipe"]),
 ]:
     entrar(quem)
@@ -66,6 +66,8 @@ for quem, portas in [
 passo("3. O Dono continua no resto do Tibé")
 confere("o aviso oferece continuar no Tibé", "/dashboard" in (js("Array.from(document.querySelectorAll('main a')).map(a => a.getAttribute('href'))") or []))
 confere("o Painel abre", ir("/dashboard") == "/dashboard" and not eh_404())
+ir("/meu-dia")
+confere("o Meu Dia mostra ao Dono o endereço novo", js("location.pathname") == "/meu-dia" and NOVO in (js("Array.from(document.querySelectorAll('main a')).map(a => a.getAttribute('href'))") or []))
 abrir_grupo("Meu Empório")
 confere("o menu nao tem o Empório", "/emporio" not in menu(), menu())
 

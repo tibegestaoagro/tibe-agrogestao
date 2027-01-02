@@ -340,8 +340,8 @@ export async function lerItensDoDiaCompleto(
   // Q614, Q627: nem com o recurso Empório desligado eles recebem item (todos da fazenda podem trazer valor).
   if (lancaSemPagar(await papelDoEmporio(db, user))) return [];
   const ve = await veEmporio(user);
-  // Q120: quem é só da loja não recebe nenhuma seção da fazenda, só o Empório.
-  const soLoja = ve && (await papelDoEmporio(db, user)).soDaLoja;
+  // Q120: quem é só da loja não recebe nenhuma seção da fazenda, nem com o Empório fechado nesta conta.
+  const soLoja = (await papelDoEmporio(db, user)).soDaLoja;
   const fazenda = soLoja ? [] : await lerItensDoDia(db, opts);
   if (!ve) return fazenda;
   const emporio = await itensDoEmporioNoDia(db, { id: user.id, role: user.role }, { agora: opts.agora });

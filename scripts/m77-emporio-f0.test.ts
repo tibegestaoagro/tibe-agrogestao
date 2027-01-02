@@ -209,6 +209,15 @@ async function comBanco() {
       const fechada = await api(A.t.id, A.outro);
       check("a API recusa com 403 e o endereço novo", fechada?.status === 403 && fechada.texto.includes("EMPORIO_MUDOU") && fechada.texto.includes(ENDERECO_DO_EMPORIO_NOVO), JSON.stringify(fechada));
       check("o perfil emporio continua ativo", (await perfil(A.t.id))?.active === true);
+      {
+        const { lerItensDoDiaCompleto } = await import("@/lib/actions/emporio-meu-dia");
+        const db = prismaForTenant(A.t.id);
+        const tarefa = await db.task.create({ data: scoped({ title: "M77 vacinar o gado" }) });
+        const doDia = (u: { id: string; role: string }) => lerItensDoDiaCompleto(db, { id: u.id, tenant_id: A.t.id, role: u.role } as Parameters<typeof lerItensDoDiaCompleto>[1]);
+        check("quem é só da loja não recebe item da fazenda no Meu Dia", (await doDia(A.outro)).length === 0);
+        check("o Dono recebe", (await doDia(A.owner)).some((i) => i.task_id === tarefa.id));
+        await db.task.deleteMany({ where: { id: tarefa.id } });
+      }
       check("a outra conta não muda", (await ve(B.t.id, B.owner.id)) && !(await emporioMudou(B.t.id)) && (await api(B.t.id, B.outro)) === null);
       await setTenantFeatureAction({ tenantId: A.t.id, key: "emporio_mudou", enabled: false });
       check("desligar reabre para os dois", (await ve(A.t.id, A.owner.id)) && (await ve(A.t.id, A.outro.id)) && (await api(A.t.id, A.outro)) === null);
